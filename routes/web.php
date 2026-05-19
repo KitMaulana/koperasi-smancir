@@ -20,6 +20,16 @@ Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+// Rute Sementara untuk Migrasi di Hostinger
+Route::get('/jalankan-migrasi-koperasi', function () {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        return '<h3>Migrasi database Koperasi berhasil dijalankan di Hostinger!</h3><p>Semua tabel telah sukses dibuat di MySQL Hostinger Anda.</p>';
+    } catch (\Exception $e) {
+        return '<h3>Gagal menjalankan migrasi:</h3><pre>' . $e->getMessage() . '</pre>';
+    }
+});
+
 // Presentation Slide Deck (Printable to PDF)
 Route::get('/presentation', [\App\Http\Controllers\PresentationController::class, 'index'])->name('presentation');
 
