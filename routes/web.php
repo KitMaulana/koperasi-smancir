@@ -1,0 +1,375 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+use App\Models\Anggota;
+use App\Models\Simpanan;
+use App\Models\Pinjaman;
+
+use App\Http\Controllers\AnggotaController;
+use App\Http\Controllers\SimpananController;
+use App\Http\Controllers\SimpananGuruController;
+use App\Http\Controllers\SimpananSiswaController;
+use App\Http\Controllers\PinjamanController;
+
+use App\Http\Controllers\AuthController;
+
+use App\Http\Controllers\ActivityLogController;
+
+Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
+Route::post('/login', [AuthController::class, 'login']);
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+// Presentation Slide Deck (Printable to PDF)
+Route::get('/presentation', [\App\Http\Controllers\PresentationController::class, 'index'])->name('presentation');
+
+// === Pemesanan Seragam Publik (Siswa, tanpa auth) ===
+Route::get('/pesan-seragam', [\App\Http\Controllers\PemesananPublikController::class, 'index'])->name('pemesanan.seragam');
+Route::post('/pesan-seragam/cari', [\App\Http\Controllers\PemesananPublikController::class, 'cariSiswa'])->name('pemesanan.cari');
+Route::post('/pesan-seragam/submit', [\App\Http\Controllers\PemesananPublikController::class, 'submit'])->name('pemesanan.submit');
+Route::post('/pesan-seragam/update-rencana', [\App\Http\Controllers\PemesananPublikController::class, 'updateRencanaBayar'])->name('pemesanan.update_rencana');
+Route::post('/pesan-seragam/konfirmasi-bayar', [\App\Http\Controllers\PemesananPublikController::class, 'konfirmasiBayar'])->name('pemesanan.konfirmasi_bayar');
+Route::post('/pesan-seragam/batal-bayar', [\App\Http\Controllers\PemesananPublikController::class, 'batalBayar'])->name('pemesanan.batal_bayar');
+Route::get('/pesan-seragam/kwitansi/{id}', [\App\Http\Controllers\PemesananPublikController::class, 'kwitansi'])->name('pemesanan.kwitansi');
+Route::get('/', function () {
+    return view('landing');
+})->name('landing');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', function (\Illuminate\Http\Request $request) {
+        $user = auth()->user();
+
+        // Admin data
+        $totalAnggota = Anggota::where('status', 'aktif')->count();
+        $totalGuru = Anggota::where('jenis_anggota', 'guru')->where('status', 'aktif')->count();
+        $totalSiswa = Anggota::where('jenis_anggota', 'siswa')->where('status', 'aktif')->count();
+        $totalSimpananMasuk = Simpanan::where('jenis_transaksi', 'masuk')->sum('jumlah');
+        $totalSimpananKeluar = Simpanan::where('jenis_transaksi', 'keluar')->sum('jumlah');
+        $totalSimpanan = $totalSimpananMasuk - $totalSimpananKeluar;
+
+        $totalSimpananGuruMasuk = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_transaksi', 'masuk')->sum('jumlah');
+        $totalSimpananGuruKeluar = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        $totalSimpananGuru = $totalSimpananGuruMasuk - $totalSimpananGuruKeluar;
+
+        $totalSimpananSiswaMasuk = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'siswa');
+        })->where('jenis_transaksi', 'masuk')->sum('jumlah');
+        $totalSimpananSiswaKeluar = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'siswa');
+        })->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        $totalSimpananSiswa = $totalSimpananSiswaMasuk - $totalSimpananSiswaKeluar;
+
+        $totalPinjamanBerjalan = Pinjaman::where('status', 'berjalan')->sum('jumlah_pinjam');
+        $totalAntrianPinjaman = \App\Models\AntrianPinjaman::where('status', 'menunggu')->count();
+        $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
+
+        $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')->sum('jumlah');
+        $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')->sum('jumlah');
+        $saldoTransit = $transitMasuk - $transitKeluar;
+
+        $kopmartDebit = \App\Models\KopmartTransaction::sum('debit');
+        $kopmartKredit = \App\Models\KopmartTransaction::sum('kredit');
+        $saldoKopmart = $kopmartKredit - $kopmartDebit;
+
+        // Year Filtering for Seragam & Modul
+        $tahunSeragam = \App\Models\SettingPenjualanSeragam::pluck('tahun_pelajaran')->toArray();
+        $tahunModul = \App\Models\SettingModulPelajaran::pluck('tahun_pelajaran')->toArray();
+        $tahunPelajaranList = array_unique(array_merge($tahunSeragam, $tahunModul));
+        rsort($tahunPelajaranList);
+
+        $selectedTahun = $request->get('tahun_pelajaran', $tahunPelajaranList[0] ?? null);
+
+        // Penjualan Seragam Summary (Filtered)
+        $seragamSiswa = 0;
+        $seragamDanaMasuk = 0;
+        $seragamHutang = 0;
+        $seragamLunas = 0;
+        $seragamSettings = \App\Models\SettingPenjualanSeragam::when($selectedTahun, function ($q) use ($selectedTahun) {
+            return $q->where('tahun_pelajaran', $selectedTahun);
+        })->get();
+
+        foreach ($seragamSettings as $ss) {
+            $penjualans = $ss->penjualans()->with('pembayarans')->get();
+            $seragamSiswa += $penjualans->count();
+            foreach ($penjualans as $p) {
+                $target = $p->getTargetTagihan();
+                $bayar = $p->totalTerbayar();
+                $seragamDanaMasuk += $bayar;
+                if ($target > 0) {
+                    $sisa = max(0, $target - $bayar);
+                    $seragamHutang += $sisa;
+                    if ($bayar >= $target)
+                        $seragamLunas++;
+                }
+            }
+        }
+
+        // Penjualan Modul Summary (Filtered)
+        $modulSiswa = 0;
+        $modulDanaMasuk = 0;
+        $modulHutang = 0;
+        $modulLunas = 0;
+        $modulSettings = \App\Models\SettingModulPelajaran::when($selectedTahun, function ($q) use ($selectedTahun) {
+            return $q->where('tahun_pelajaran', $selectedTahun);
+        })->get();
+
+        foreach ($modulSettings as $ms) {
+            $penjualans = $ms->penjualans()->with('pembayarans')->get();
+            $modulSiswa += $penjualans->count();
+            foreach ($penjualans as $p) {
+                $target = $p->getTargetTagihan();
+                $bayar = $p->totalTerbayar();
+                $modulDanaMasuk += $bayar;
+                if ($target > 0) {
+                    $sisa = max(0, $target - $bayar);
+                    $modulHutang += $sisa;
+                    if ($bayar >= $target)
+                        $modulLunas++;
+                }
+            }
+        }
+
+        // Guru Data (Personal)
+        $guruSimpananWajib = 0;
+        $guruSimpananSukarela = 0;
+        $guruSisaHutang = 0;
+
+        // Siswa Data (Personal)
+        $siswaTotalSaldo = 0;
+
+        if ($user->role == 'guru' && $user->anggota_id) {
+            $guruSimpananWajib = Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_simpanan', 'wajib')->where('jenis_transaksi', 'masuk')->sum('jumlah') - Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_simpanan', 'wajib')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+
+            $guruSimpananSukarela = Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'masuk')->sum('jumlah') - Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+
+            $guruSisaHutang = Pinjaman::where('anggota_id', $user->anggota_id)->where('status', 'berjalan')->sum('jumlah_pinjam');
+        }
+
+        if ($user->role == 'siswa' && $user->anggota_id) {
+            $siswaTotalSaldo = Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_transaksi', 'masuk')->sum('jumlah') - Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        }
+
+        return view('welcome', compact(
+            'totalAnggota',
+            'totalGuru',
+            'totalSiswa',
+            'totalSimpanan',
+            'totalSimpananGuru',
+            'totalSimpananSiswa',
+            'totalPinjamanBerjalan',
+            'totalAntrianPinjaman',
+            'totalNominalAntrian',
+            'saldoTransit',
+            'saldoKopmart',
+            'guruSimpananWajib',
+            'guruSimpananSukarela',
+            'guruSisaHutang',
+            'siswaTotalSaldo',
+            'seragamSiswa',
+            'seragamDanaMasuk',
+            'seragamHutang',
+            'seragamLunas',
+            'modulSiswa',
+            'modulDanaMasuk',
+            'modulHutang',
+            'modulLunas',
+            'tahunPelajaranList',
+            'selectedTahun'
+        ));
+    })->name('dashboard');
+
+    Route::get('/profil', [\App\Http\Controllers\ProfileController::class, 'index'])->name('profil.index');
+    Route::put('/profil/password', [\App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profil.password');
+
+    // Backup & Restore Database
+    Route::get('/backup', [\App\Http\Controllers\BackupController::class, 'index'])->name('backup.index');
+    Route::post('/backup', [\App\Http\Controllers\BackupController::class, 'store'])->name('backup.store');
+    Route::get('/backup/download/{filename}', [\App\Http\Controllers\BackupController::class, 'download'])->name('backup.download');
+    Route::post('/backup/restore/{filename}', [\App\Http\Controllers\BackupController::class, 'restore'])->name('backup.restore');
+    Route::post('/backup/upload', [\App\Http\Controllers\BackupController::class, 'upload'])->name('backup.upload');
+    Route::delete('/backup/{filename}', [\App\Http\Controllers\BackupController::class, 'destroy'])->name('backup.destroy');
+
+    Route::get('/anggota', [AnggotaController::class, 'index'])->name('anggota.index');
+    Route::post('/anggota/bulk-delete', [AnggotaController::class, 'bulkDestroy'])->name('anggota.bulk_delete');
+    Route::get('/anggota/create', [AnggotaController::class, 'create'])->name('anggota.create');
+    Route::post('/anggota', [AnggotaController::class, 'store'])->name('anggota.store');
+    Route::get('/anggota/{anggotum}/edit', [AnggotaController::class, 'edit'])->name('anggota.edit');
+    Route::put('/anggota/{anggotum}', [AnggotaController::class, 'update'])->name('anggota.update');
+    Route::delete('/anggota/{anggotum}', [AnggotaController::class, 'destroy'])->name('anggota.destroy');
+    Route::post('/anggota/import', [AnggotaController::class, 'import'])->name('anggota.import');
+    Route::patch('/anggota/{anggota}/toggle-status', [AnggotaController::class, 'toggleStatus'])->name('anggota.toggle_status');
+    Route::get('/anggota/template', [AnggotaController::class, 'template'])->name('anggota.template');
+
+    // Users
+    Route::post('/users/import', [\App\Http\Controllers\UserController::class, 'import'])->name('users.import');
+    Route::get('/users/template', [\App\Http\Controllers\UserController::class, 'template'])->name('users.template');
+    Route::resource('users', \App\Http\Controllers\UserController::class);
+
+    // History Akun
+    Route::get('/history-akun', [ActivityLogController::class, 'index'])->name('history-akun.index');
+
+    // Kartu Login
+    Route::get('/kartu-login/guru', [\App\Http\Controllers\KartuLoginController::class, 'guru'])->name('kartu-login.guru');
+    Route::get('/kartu-login/siswa', [\App\Http\Controllers\KartuLoginController::class, 'siswa'])->name('kartu-login.siswa');
+    Route::get('/kartu-login/print/{id}', [\App\Http\Controllers\KartuLoginController::class, 'printSingle'])->name('kartu-login.print-single');
+    Route::post('/kartu-login/print-bulk', [\App\Http\Controllers\KartuLoginController::class, 'printBulk'])->name('kartu-login.print-bulk');
+    Route::get('/kartu-login/print-all', [\App\Http\Controllers\KartuLoginController::class, 'printAll'])->name('kartu-login.print-all');
+
+    // Simpanan Guru
+    Route::prefix('simpanan-guru')->group(function () {
+        Route::get('/wajib', [SimpananGuruController::class, 'wajib'])->name('simpanan-guru.wajib');
+        Route::get('/sukarela', [SimpananGuruController::class, 'sukarela'])->name('simpanan-guru.sukarela');
+        Route::post('/store', [SimpananGuruController::class, 'store'])->name('simpanan-guru.store');
+        Route::put('/{id}', [SimpananGuruController::class, 'update'])->name('simpanan-guru.update');
+        Route::delete('/{id}', [SimpananGuruController::class, 'destroy'])->name('simpanan-guru.destroy');
+        Route::get('/wajib/pdf/{id}', [SimpananGuruController::class, 'wajibPdf'])->name('simpanan-guru.wajib.pdf');
+        Route::get('/sukarela/pdf/{id}', [SimpananGuruController::class, 'sukarelaPdf'])->name('simpanan-guru.sukarela.pdf');
+    });
+
+    // Data Penting
+    Route::get('/data-penting', [\App\Http\Controllers\DataPentingController::class, 'index'])->name('data-penting.index');
+    Route::post('/data-penting', [\App\Http\Controllers\DataPentingController::class, 'store'])->name('data-penting.store');
+    Route::delete('/data-penting/{dataPenting}', [\App\Http\Controllers\DataPentingController::class, 'destroy'])->name('data-penting.destroy');
+    Route::get('/dokumen-penting', [\App\Http\Controllers\DataPentingController::class, 'memberIndex'])->name('data-penting.member');
+
+    // Simpanan Siswa
+    Route::prefix('simpanan-siswa')->group(function () {
+        Route::get('/', [SimpananSiswaController::class, 'index'])->name('simpanan-siswa.index');
+        Route::post('/store', [SimpananSiswaController::class, 'store'])->name('simpanan-siswa.store');
+        Route::put('/{id}', [SimpananSiswaController::class, 'update'])->name('simpanan-siswa.update');
+        Route::delete('/{id}', [SimpananSiswaController::class, 'destroy'])->name('simpanan-siswa.destroy');
+        Route::get('/pdf/{id}', [SimpananSiswaController::class, 'pdf'])->name('simpanan-siswa.pdf');
+    });
+
+    // Simpanan Pribadi (Guru & Siswa)
+    Route::get('/simpanan-saya', [\App\Http\Controllers\SimpananPribadiController::class, 'index'])->name('simpanan-saya.index');
+    Route::get('/simpanan-saya/{jenis}/pdf', [\App\Http\Controllers\SimpananPribadiController::class, 'pdf'])->name('simpanan-saya.pdf');
+
+    // Pinjaman Pribadi (Guru)
+    Route::get('/pinjaman-saya', [\App\Http\Controllers\PinjamanPribadiController::class, 'index'])->name('pinjaman-saya.index');
+    Route::get('/pinjaman-saya/pdf', [\App\Http\Controllers\PinjamanPribadiController::class, 'pdf'])->name('pinjaman-saya.pdf');
+
+    // Dana Transit
+    Route::get('/dana-transit', [\App\Http\Controllers\DanaTransitController::class, 'index'])->name('dana-transit.index');
+    Route::post('/dana-transit', [\App\Http\Controllers\DanaTransitController::class, 'store'])->name('dana-transit.store');
+    Route::put('/dana-transit/{id}', [\App\Http\Controllers\DanaTransitController::class, 'update'])->name('dana-transit.update');
+    Route::delete('/dana-transit/{id}', [\App\Http\Controllers\DanaTransitController::class, 'destroy'])->name('dana-transit.destroy');
+
+    // Pembukuan Kopmart
+    Route::get('/kopmart', [\App\Http\Controllers\KopmartController::class, 'index'])->name('kopmart.index');
+    Route::get('/kopmart/export', [\App\Http\Controllers\KopmartController::class, 'export'])->name('kopmart.export');
+    Route::post('/kopmart', [\App\Http\Controllers\KopmartController::class, 'store'])->name('kopmart.store');
+    Route::put('/kopmart/{id}', [\App\Http\Controllers\KopmartController::class, 'update'])->name('kopmart.update');
+    Route::delete('/kopmart/{id}', [\App\Http\Controllers\KopmartController::class, 'destroy'])->name('kopmart.destroy');
+
+    // Penjualan Seragam
+    Route::get('/seragam', [\App\Http\Controllers\PenjualanSeragamController::class, 'index'])->name('seragam.index');
+    Route::get('/seragam/konfirmasi', [\App\Http\Controllers\PenjualanSeragamController::class, 'konfirmasiIndex'])->name('seragam.konfirmasi.index');
+    Route::post('/seragam/konfirmasi/{id}/verifikasi', [\App\Http\Controllers\PenjualanSeragamController::class, 'verifikasiPembayaran'])->name('seragam.konfirmasi.verifikasi');
+    Route::post('/seragam/konfirmasi/{id}/tolak', [\App\Http\Controllers\PenjualanSeragamController::class, 'tolakPembayaran'])->name('seragam.konfirmasi.tolak');
+    Route::post('/seragam/setting', [\App\Http\Controllers\PenjualanSeragamController::class, 'storeSetting'])->name('seragam.setting.store');
+    Route::put('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'updateSetting'])->name('seragam.setting.update');
+    Route::delete('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'destroySetting'])->name('seragam.setting.destroy');
+    Route::get('/seragam/{settingId}/detail', [\App\Http\Controllers\PenjualanSeragamController::class, 'detail'])->name('seragam.detail');
+    Route::get('/seragam/{settingId}/export', [\App\Http\Controllers\PenjualanSeragamController::class, 'exportExcel'])->name('seragam.export');
+    Route::post('/seragam/store', [\App\Http\Controllers\PenjualanSeragamController::class, 'store'])->name('seragam.store');
+    Route::get('/seragam/template', [\App\Http\Controllers\PenjualanSeragamController::class, 'template'])->name('seragam.template');
+    Route::post('/seragam/import', [\App\Http\Controllers\PenjualanSeragamController::class, 'import'])->name('seragam.import');
+    Route::post('/seragam/update-inline', [\App\Http\Controllers\PenjualanSeragamController::class, 'updateInline'])->name('seragam.update_inline');
+    Route::post('/seragam/bayar', [\App\Http\Controllers\PenjualanSeragamController::class, 'storePembayaran'])->name('seragam.bayar');
+    Route::put('/seragam/bayar/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'updatePembayaran'])->name('seragam.bayar.update');
+    Route::delete('/seragam/bayar/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'destroyPembayaran'])->name('seragam.bayar.destroy');
+    Route::get('/seragam/histori/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'getHistoriPembayaran'])->name('seragam.histori');
+    Route::delete('/seragam/{id}', [App\Http\Controllers\PenjualanSeragamController::class, 'destroy'])->name('seragam.destroy');
+
+    // Pengaturan Web Seragam
+    Route::get('/pengaturan-web-seragam', [\App\Http\Controllers\SettingWebSeragamController::class, 'index'])->name('setting-web-seragam.index');
+    Route::post('/pengaturan-web-seragam', [\App\Http\Controllers\SettingWebSeragamController::class, 'update'])->name('setting-web-seragam.update');
+
+    // Buku Kas Seragam
+    Route::get('/seragam-kas', [\App\Http\Controllers\BukuKasSeragamController::class, 'index'])->name('seragam.kas.index');
+    Route::get('/seragam-kas/export', [\App\Http\Controllers\BukuKasSeragamController::class, 'export'])->name('seragam.kas.export');
+    Route::post('/seragam-kas', [\App\Http\Controllers\BukuKasSeragamController::class, 'store'])->name('seragam.kas.store');
+    Route::put('/seragam-kas/{id}', [\App\Http\Controllers\BukuKasSeragamController::class, 'update'])->name('seragam.kas.update');
+    Route::delete('/seragam-kas/{id}', [\App\Http\Controllers\BukuKasSeragamController::class, 'destroy'])->name('seragam.kas.destroy');
+
+    // Penjualan Modul Pelajaran
+    Route::get('/modul', [\App\Http\Controllers\PenjualanModulController::class, 'index'])->name('modul.index');
+    Route::post('/modul/setting', [\App\Http\Controllers\PenjualanModulController::class, 'storeSetting'])->name('modul.setting.store');
+    Route::put('/modul/setting/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'updateSetting'])->name('modul.setting.update');
+    Route::delete('/modul/setting/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'destroySetting'])->name('modul.setting.destroy');
+    Route::get('/modul/{settingId}/detail', [\App\Http\Controllers\PenjualanModulController::class, 'detail'])->name('modul.detail');
+    Route::get('/modul/{settingId}/export', [\App\Http\Controllers\PenjualanModulController::class, 'exportExcel'])->name('modul.export');
+    Route::get('/modul/template', [\App\Http\Controllers\PenjualanModulController::class, 'template'])->name('modul.template');
+    Route::post('/modul/store', [\App\Http\Controllers\PenjualanModulController::class, 'store'])->name('modul.store');
+    Route::post('/modul/import', [\App\Http\Controllers\PenjualanModulController::class, 'import'])->name('modul.import');
+    Route::post('/modul/update-inline', [\App\Http\Controllers\PenjualanModulController::class, 'updateInline'])->name('modul.update_inline');
+    Route::post('/modul/bayar', [\App\Http\Controllers\PenjualanModulController::class, 'storePembayaran'])->name('modul.bayar');
+    Route::put('/modul/bayar/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'updatePembayaran'])->name('modul.bayar.update');
+    Route::delete('/modul/bayar/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'destroyPembayaran'])->name('modul.bayar.destroy');
+    Route::get('/modul/histori/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'getHistoriPembayaran'])->name('modul.histori');
+    Route::delete('/modul/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'destroy'])->name('modul.destroy');
+
+    // Buku Kas Modul
+    Route::get('/modul-kas', [\App\Http\Controllers\BukuKasModulController::class, 'index'])->name('modul.kas.index');
+    Route::get('/modul-kas/export', [\App\Http\Controllers\BukuKasModulController::class, 'export'])->name('modul.kas.export');
+    Route::post('/modul-kas', [\App\Http\Controllers\BukuKasModulController::class, 'store'])->name('modul.kas.store');
+    Route::put('/modul-kas/{id}', [\App\Http\Controllers\BukuKasModulController::class, 'update'])->name('modul.kas.update');
+    Route::delete('/modul-kas/{id}', [\App\Http\Controllers\BukuKasModulController::class, 'destroy'])->name('modul.kas.destroy');
+
+    // Akuntansi & Laporan
+    Route::prefix('accounting')->group(function () {
+        Route::get('/jurnal', [\App\Http\Controllers\AccountingController::class, 'jurnal'])->name('accounting.jurnal');
+        Route::post('/jurnal', [\App\Http\Controllers\AccountingController::class, 'storeJurnal'])->name('accounting.jurnal.store');
+        Route::put('/jurnal/{id}', [\App\Http\Controllers\AccountingController::class, 'updateJurnal'])->name('accounting.jurnal.update');
+        Route::delete('/jurnal/{id}', [\App\Http\Controllers\AccountingController::class, 'destroyJurnal'])->name('accounting.jurnal.delete');
+
+        Route::get('/saldo-awal', [\App\Http\Controllers\AccountingController::class, 'saldoAwalIndex'])->name('accounting.saldo_awal');
+        Route::post('/saldo-awal', [\App\Http\Controllers\AccountingController::class, 'saldoAwalStore'])->name('accounting.saldo_awal.store');
+
+        Route::get('/buku-besar', [\App\Http\Controllers\AccountingController::class, 'bukuBesar'])->name('accounting.buku_besar');
+        Route::get('/buku-besar-pembantu', [\App\Http\Controllers\AccountingController::class, 'bukuBesarPembantu'])->name('accounting.buku_besar_pembantu');
+
+        Route::get('/neraca-lajur', [\App\Http\Controllers\AccountingController::class, 'neracaLajur'])->name('accounting.neraca_lajur');
+        Route::get('/neraca-saldo', [\App\Http\Controllers\AccountingController::class, 'neracaSaldo'])->name('accounting.neraca_saldo');
+        Route::get('/shu', [\App\Http\Controllers\AccountingController::class, 'shu'])->name('accounting.shu');
+        Route::get('/ekuitas', [\App\Http\Controllers\AccountingController::class, 'ekuitas'])->name('accounting.ekuitas');
+        Route::get('/neraca', [\App\Http\Controllers\AccountingController::class, 'neraca'])->name('accounting.neraca');
+        Route::get('/neraca-komparatif', [\App\Http\Controllers\AccountingController::class, 'neracaKomparatif'])->name('accounting.neraca_komparatif');
+        Route::get('/closing', [\App\Http\Controllers\AccountingController::class, 'closingIndex'])->name('accounting.closing');
+        Route::post('/closing', [\App\Http\Controllers\AccountingController::class, 'closePeriod'])->name('accounting.closing.store');
+        Route::delete('/closing/{id}', [\App\Http\Controllers\AccountingController::class, 'reopenPeriod'])->name('accounting.closing.reopen');
+
+        // Exports
+        Route::get('/jurnal/export', [\App\Http\Controllers\AccountingController::class, 'jurnalExport'])->name('accounting.jurnal.export');
+        Route::get('/buku-besar/export', [\App\Http\Controllers\AccountingController::class, 'bukuBesarExport'])->name('accounting.buku_besar.export');
+        Route::get('/neraca/export', [\App\Http\Controllers\AccountingController::class, 'neracaExport'])->name('accounting.neraca.export');
+        Route::get('/shu/export', [\App\Http\Controllers\AccountingController::class, 'shuExport'])->name('accounting.shu.export');
+        Route::get('/ekuitas/export', [\App\Http\Controllers\AccountingController::class, 'ekuitasExport'])->name('accounting.ekuitas.export');
+        Route::get('/neraca-saldo/export', [\App\Http\Controllers\AccountingController::class, 'neracaSaldoExport'])->name('accounting.neraca_saldo.export');
+        Route::get('/neraca-lajur/export', [\App\Http\Controllers\AccountingController::class, 'neracaLajurExport'])->name('accounting.neraca_lajur.export');
+        Route::get('/neraca-komparatif/export', [\App\Http\Controllers\AccountingController::class, 'neracaKomparatifExport'])->name('accounting.neraca_komparatif.export');
+    });
+
+    // Antrian Pinjaman
+    Route::get('/antrian-pinjaman', [\App\Http\Controllers\AntrianPinjamanController::class, 'index'])->name('antrian-pinjaman.index');
+    Route::post('/antrian-pinjaman', [\App\Http\Controllers\AntrianPinjamanController::class, 'store'])->name('antrian-pinjaman.store');
+    Route::patch('/antrian-pinjaman/{id}/approve', [\App\Http\Controllers\AntrianPinjamanController::class, 'approve'])->name('antrian-pinjaman.approve');
+    Route::delete('/antrian-pinjaman/{id}', [\App\Http\Controllers\AntrianPinjamanController::class, 'destroy'])->name('antrian-pinjaman.destroy');
+
+    Route::prefix('pinjaman')->group(function () {
+        Route::get('/', [PinjamanController::class, 'index'])->name('pinjaman.index');
+        Route::post('/store', [PinjamanController::class, 'store'])->name('pinjaman.store');
+        Route::put('/{id}', [PinjamanController::class, 'update'])->name('pinjaman.update');
+        Route::delete('/{id}', [PinjamanController::class, 'destroy'])->name('pinjaman.destroy');
+        Route::post('/angsuran', [PinjamanController::class, 'storeAngsuran'])->name('pinjaman.angsuran.store');
+        Route::put('/angsuran/{id}', [PinjamanController::class, 'updateAngsuran'])->name('pinjaman.angsuran.update');
+        Route::delete('/angsuran/{id}', [PinjamanController::class, 'destroyAngsuran'])->name('pinjaman.angsuran.delete');
+        Route::get('/pdf/{id}', [PinjamanController::class, 'pdf'])->name('pinjaman.pdf');
+    });
+    // Route::resource('pinjaman', PinjamanController::class);
+});

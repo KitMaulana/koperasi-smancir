@@ -1,0 +1,326 @@
+@extends('layouts.app')
+
+@section('content')
+<div class="row mb-3 align-items-center">
+    <div class="col-md-6">
+        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Simpanan Siswa</h4>
+    </div>
+    <div class="col-md-6">
+        <form action="{{ route('simpanan-siswa.index') }}" method="GET" class="d-flex justify-content-end align-items-center">
+            <select name="per_page" class="form-select w-auto me-2" onchange="this.form.submit()" style="border-radius: 8px;">
+                @foreach([10, 50, 100, 1000] as $pp)
+                    <option value="{{ $pp }}" {{ $perPage == $pp ? 'selected' : '' }}>{{ $pp }} data</option>
+                @endforeach
+            </select>
+            <input type="text" name="search" class="form-control w-auto me-2" placeholder="Cari nama siswa..." value="{{ $search ?? '' }}" style="border-radius: 8px;">
+            <select name="kelas" class="form-select w-auto" onchange="this.form.submit()" style="border-radius: 8px;">
+                <option value="">Semua Kelas</option>
+                @foreach($kelasList as $k)
+                    <option value="{{ $k }}" {{ $kelas == $k ? 'selected' : '' }}>Kelas {{ $k }}</option>
+                @endforeach
+            </select>
+            <button type="submit" class="btn btn-primary ms-2" style="border-radius: 8px;"><i class="fa fa-search"></i></button>
+            @if(($search ?? false) || ($kelas ?? false))
+                <a href="{{ route('simpanan-siswa.index') }}" class="btn btn-light ms-1" style="border-radius: 8px;"><i class="fa fa-times"></i></a>
+            @endif
+        </form>
+    </div>
+</div>
+
+@if(session('success'))
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        {{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+<div class="card shadow-sm border-0 rounded-3">
+    <div class="card-body">
+        
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th width="5%">NO</th>
+                        <th width="35%">NAMA SISWA</th>
+                        <th width="15%">KELAS</th>
+                        <th width="25%">JUMLAH TABUNGAN</th>
+                        <th width="20%">AKSI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($siswas as $index => $siswa)
+                    <tr>
+                        <td>{{ $siswas->firstItem() + $index }}</td>
+                        <td>
+                            <div class="fw-bold">{{ $siswa->nama_anggota }}</div>
+                            <div class="text-muted" style="font-size: 12px;">{{ $siswa->kode_anggota }}</div>
+                        </td>
+                        <td>{{ $siswa->kelas ?? '-' }}</td>
+                        <td class="fw-bold text-success">Rp {{ number_format($siswa->total_tabungan, 0, ',', '.') }}</td>
+                        <td>
+                            <button type="button" class="btn btn-info btn-sm fw-bold px-3 text-white" data-bs-toggle="modal" data-bs-target="#modalDetail{{ $siswa->id }}">
+                                <i class="fa-solid fa-clock-rotate-left me-1"></i> Detail
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm btn-primary-custom fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalSetor{{ $siswa->id }}">
+                                <i class="fa-solid fa-plus me-1"></i> Input
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalTarik{{ $siswa->id }}">
+                                <i class="fa-solid fa-minus me-1"></i> Tarik
+                            </button>
+                        </td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="5" class="text-center py-4">Belum ada data siswa.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <div class="text-muted" style="font-size: 13px;">
+                Menampilkan {{ $siswas->firstItem() ?? 0 }} - {{ $siswas->lastItem() ?? 0 }} dari {{ $siswas->total() }} data
+            </div>
+            <div>
+                {{ $siswas->links('pagination::bootstrap-5') }}
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@foreach($siswas as $siswa)
+<!-- Modal Setor Tabungan Siswa -->
+<div class="modal fade" id="modalSetor{{ $siswa->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="{{ route('simpanan-siswa.store') }}" method="POST">
+            @csrf
+            <input type="hidden" name="anggota_id" value="{{ $siswa->id }}">
+            <input type="hidden" name="jenis_transaksi" value="masuk">
+            
+            <div class="modal-content" style="border-radius: 12px;">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold">Input Tabungan Siswa</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Nama Siswa</label>
+                        <input type="text" class="form-control" value="{{ $siswa->nama_anggota }} ({{ $siswa->kelas }})" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Waktu Transaksi</label>
+                        <input type="datetime-local" class="form-control" name="waktu_transaksi" value="{{ now()->format('Y-m-d\TH:i') }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
+                        <input type="text" class="form-control format-rupiah" data-target="realNominalSetor{{ $siswa->id }}" required>
+                        <input type="hidden" name="jumlah" id="realNominalSetor{{ $siswa->id }}" required>
+                    </div>
+                    <div class="d-flex justify-content-end mt-4">
+                        <button type="submit" class="btn btn-primary btn-primary-custom px-4 fw-bold">Simpan</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Tarik Tabungan Siswa -->
+<div class="modal fade" id="modalTarik{{ $siswa->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="{{ route('simpanan-siswa.store') }}" method="POST">
+            @csrf
+            <input type="hidden" name="anggota_id" value="{{ $siswa->id }}">
+            <input type="hidden" name="jenis_transaksi" value="keluar">
+            
+            <div class="modal-content" style="border-radius: 12px;">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold">Tarik Saldo Tabungan</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Saldo Saat Ini</label>
+                        <input type="text" class="form-control text-success fw-bold" value="Rp {{ number_format($siswa->total_tabungan, 0, ',', '.') }}" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Waktu Penarikan</label>
+                        <input type="datetime-local" class="form-control" name="waktu_transaksi" value="{{ now()->format('Y-m-d\TH:i') }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Nominal Tarikan (Rp)</label>
+                        <input type="text" class="form-control format-rupiah" data-target="realNominalTarik{{ $siswa->id }}" required>
+                        <input type="hidden" name="jumlah" id="realNominalTarik{{ $siswa->id }}" required>
+                        <small class="text-muted" style="font-size:11px;">Tidak bisa lebih dari saldo saat ini.</small>
+                    </div>
+                    <div class="d-flex justify-content-end mt-4">
+                        <button type="submit" class="btn btn-danger px-4 fw-bold">Tarik Dana</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Detail Histori -->
+<div class="modal fade" id="modalDetail{{ $siswa->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="border-radius: 12px;">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold">Histori Tabungan Siswa - {{ $siswa->nama_anggota }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm">
+                        <thead>
+                                <th>Waktu</th>
+                                <th>Jenis Transaksi</th>
+                                <th>Nominal</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($siswa->simpanans as $history)
+                            <tr>
+                                <td>{{ date('d/m/Y H:i', strtotime($history->waktu_transaksi)) }}</td>
+                                <td>
+                                    <span class="badge bg-{{ $history->jenis_transaksi == 'masuk' ? 'success' : 'danger' }}">
+                                        {{ strtoupper($history->jenis_transaksi) }}
+                                    </span>
+                                </td>
+                                <td class="fw-bold text-{{ $history->jenis_transaksi == 'masuk' ? 'success' : 'danger' }}">
+                                    Rp {{ number_format($history->jumlah, 0, ',', '.') }}
+                                </td>
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-primary btn-edit-simpanan" 
+                                                data-id="{{ $history->id }}"
+                                                data-waktu="{{ date('Y-m-d\TH:i', strtotime($history->waktu_transaksi)) }}"
+                                                data-jumlah="{{ $history->jumlah }}"
+                                                data-nama="{{ $siswa->nama_anggota }}"
+                                                data-tipe="{{ $history->jenis_transaksi == 'masuk' ? 'Setoran' : 'Penarikan' }}"
+                                                title="Edit">
+                                            <i class="fa fa-edit"></i>
+                                        </button>
+                                        <form action="{{ route('simpanan-siswa.destroy', $history->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus transaksi ini?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
+                                                <i class="fa fa-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            @empty
+                            <tr>
+                                <td colspan="3" class="text-center">Belum ada histori.</td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <a href="{{ route('simpanan-siswa.pdf', ['id' => $siswa->id, 'format' => 'pdf']) }}" class="btn btn-outline-danger btn-sm fw-bold">
+                    <i class="fa-solid fa-file-pdf me-1"></i> Unduh PDF
+                </a>
+                <a href="{{ route('simpanan-siswa.pdf', ['id' => $siswa->id, 'format' => 'excel']) }}" class="btn btn-outline-success btn-sm fw-bold">
+                    <i class="fa-solid fa-file-excel me-1"></i> Excel
+                </a>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endforeach
+
+<!-- Modal Edit Simpanan -->
+<div class="modal fade" id="modalEditSimpanan" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="formEditSimpanan" method="POST">
+            @csrf
+            @method('PUT')
+            <div class="modal-content" style="border-radius: 12px;">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold">Edit Transaksi <span id="editTipeLabel"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Nama Siswa</label>
+                        <input type="text" id="editNamaSiswa" class="form-control" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Waktu Transaksi</label>
+                        <input type="datetime-local" class="form-control" name="waktu_transaksi" id="editWaktu" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
+                        <input type="text" class="form-control format-rupiah" id="editTampilJumlah" data-target="realEditJumlah" required>
+                        <input type="hidden" name="jumlah" id="realEditJumlah" required>
+                    </div>
+                    <div class="d-flex justify-content-end mt-4">
+                        <button type="submit" class="btn btn-primary btn-primary-custom px-4 fw-bold">Update</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    function formatRupiah(angka) {
+        return parseInt(angka, 10).toLocaleString('id-ID');
+    }
+
+    function initRupiahFormat() {
+        const inputs = document.querySelectorAll('.format-rupiah');
+        inputs.forEach(input => {
+            if (!input.dataset.initialized) {
+                input.dataset.initialized = 'true';
+                const targetId = input.getAttribute('data-target');
+                const hiddenInput = document.getElementById(targetId);
+                
+                input.addEventListener('input', function(e) {
+                    let val = this.value.replace(/[^0-9]/g, '');
+                    if (hiddenInput) hiddenInput.value = val;
+                    if(val) {
+                        this.value = parseInt(val, 10).toLocaleString('id-ID');
+                    } else {
+                        this.value = '';
+                    }
+                });
+            }
+        });
+    }
+
+    initRupiahFormat();
+
+    const modalEditS = new bootstrap.Modal(document.getElementById('modalEditSimpanan'));
+    document.querySelectorAll('.btn-edit-simpanan').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.dataset.id;
+            const waktu = this.dataset.waktu;
+            const jumlah = this.dataset.jumlah;
+            const nama = this.dataset.nama;
+            const tipe = this.dataset.tipe;
+
+            document.getElementById('editTipeLabel').innerText = tipe;
+            document.getElementById('editNamaSiswa').value = nama;
+            document.getElementById('editWaktu').value = waktu;
+            document.getElementById('editTampilJumlah').value = formatRupiah(jumlah);
+            document.getElementById('realEditJumlah').value = jumlah;
+            document.getElementById('formEditSimpanan').action = "{{ url('simpanan-siswa') }}/" + id;
+
+            modalEditS.show();
+        });
+    });
+});
+</script>
+@endsection

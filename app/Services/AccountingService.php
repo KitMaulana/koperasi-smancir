@@ -1,0 +1,252 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AccountingAccount;
+use App\Models\AccountingJournal;
+use App\Models\AccountingJournalDetail;
+
+class AccountingService
+{
+    private function generateReference($prefix)
+    {
+        $lastJournal = AccountingJournal::where('reference_code', 'like', $prefix . '%')
+                        ->orderBy('id', 'desc')->first();
+        if (!$lastJournal) {
+            return $prefix . '-0001';
+        }
+        $lastNumber = intval(substr($lastJournal->reference_code, strlen($prefix) + 1));
+        return $prefix . '-' . str_pad($lastNumber + 1, 4, '0', STR_PAD_LEFT);
+    }
+
+    private function getAccountId($code)
+    {
+        return AccountingAccount::where('code', $code)->value('id');
+    }
+
+    public function recordSimpanan($simpanan)
+    {
+        $kasId = $this->getAccountId('1.1.1');
+        
+        $simpananAccountId = null;
+        if ($simpanan->jenis_simpanan == 'wajib') {
+            $simpananAccountId = $this->getAccountId('3.1.2');
+        } elseif ($simpanan->jenis_simpanan == 'sukarela') {
+            $simpananAccountId = $this->getAccountId('2.1.1');
+        } elseif ($simpanan->jenis_simpanan == 'pokok') {
+            $simpananAccountId = $this->getAccountId('3.1.1');
+        }
+
+        if (!$kasId || !$simpananAccountId) return;
+
+        $desc = "Simpanan " . ucfirst($simpanan->jenis_simpanan) . " - " . $simpanan->anggota->nama_anggota;
+        
+        $journal = AccountingJournal::create([
+            'transaction_date' => $simpanan->waktu_transaksi,
+            'reference_code' => $this->generateReference('JU'),
+            'description' => $desc,
+            'source_model' => 'Simpanan',
+            'source_id' => $simpanan->id,
+            'anggota_id' => $simpanan->anggota_id,
+        ]);
+
+        if ($simpanan->jenis_transaksi == 'masuk') {
+            // Debit Kas, Kredit Simpanan
+            $journal->details()->create([
+                'accounting_account_id' => $kasId,
+                'debit' => $simpanan->jumlah,
+                'credit' => 0
+            ]);
+            $journal->details()->create([
+                'accounting_account_id' => $simpananAccountId,
+                'debit' => 0,
+                'credit' => $simpanan->jumlah
+            ]);
+        } else {
+            // Debit Simpanan, Kredit Kas
+            $journal->details()->create([
+                'accounting_account_id' => $simpananAccountId,
+                'debit' => $simpanan->jumlah,
+                'credit' => 0
+            ]);
+            $journal->details()->create([
+                'accounting_account_id' => $kasId,
+                'debit' => 0,
+                'credit' => $simpanan->jumlah
+            ]);
+        }
+    }
+
+    public function recordPinjaman($pinjaman)
+    {
+        $kasId = $this->getAccountId('1.1.1');
+        $piutangId = $this->getAccountId('1.1.2');
+
+        if (!$kasId || !$piutangId) return;
+
+        $desc = "Pencairan Pinjaman - " . $pinjaman->anggota->nama_anggota;
+
+        $journal = AccountingJournal::create([
+            'transaction_date' => $pinjaman->tanggal_pinjam,
+            'reference_code' => $this->generateReference('JU'),
+            'description' => $desc,
+            'source_model' => 'Pinjaman',
+            'source_id' => $pinjaman->id,
+            'anggota_id' => $pinjaman->anggota_id,
+        ]);
+
+        // Debit Piutang, Kredit Kas
+        $journal->details()->create([
+            'accounting_account_id' => $piutangId,
+            'debit' => $pinjaman->jumlah_pinjam,
+            'credit' => 0
+        ]);
+        $journal->details()->create([
+            'accounting_account_id' => $kasId,
+            'debit' => 0,
+            'credit' => $pinjaman->jumlah_pinjam
+        ]);
+    }
+
+    /**
+     * Record jurnal untuk pinjaman top-up.
+     * Hanya dana baru yang dicairkan yang dicatat sebagai pengeluaran kas.
+     * Sisa pokok lama hanya rollover piutang (tidak ada pengeluaran kas).
+     */
+    public function recordPinjamanTopup($pinjaman, $danaCair, $rolloverPokok)
+    {
+        $kasId = $this->getAccountId('1.1.1');
+        $piutangId = $this->getAccountId('1.1.2');
+
+        if (!$kasId || !$piutangId) return;
+
+        $namaAnggota = $pinjaman->anggota->nama_anggota;
+        $desc = "Top-Up Pinjaman - " . $namaAnggota . " (Cair: Rp " . number_format($danaCair, 0, ',', '.') . ", Rollover: Rp " . number_format($rolloverPokok, 0, ',', '.') . ")";
+
+        $journal = AccountingJournal::create([
+            'transaction_date' => $pinjaman->tanggal_pinjam,
+            'reference_code' => $this->generateReference('JU'),
+            'description' => $desc,
+            'source_model' => 'Pinjaman',
+            'source_id' => $pinjaman->id,
+            'anggota_id' => $pinjaman->anggota_id,
+        ]);
+
+        // Debit Piutang hanya dana baru (rollover sudah tercatat di piutang pinjaman lama)
+        $journal->details()->create([
+            'accounting_account_id' => $piutangId,
+            'debit' => $danaCair,
+            'credit' => 0
+        ]);
+
+        // Kredit Kas hanya dana baru yang benar-benar keluar
+        $journal->details()->create([
+            'accounting_account_id' => $kasId,
+            'debit' => 0,
+            'credit' => $danaCair
+        ]);
+    }
+
+
+    public function recordAngsuran($angsuran)
+    {
+        $kasId = $this->getAccountId('1.1.1');
+        $piutangId = $this->getAccountId('1.1.2');
+        $pendapatanId = $this->getAccountId('4.1.1');
+
+        if (!$kasId || !$piutangId || !$pendapatanId) return;
+
+        $pinjaman = $angsuran->pinjaman;
+        $desc = "Pembayaran Angsuran - " . $pinjaman->anggota->nama_anggota;
+
+        $journal = AccountingJournal::create([
+            'transaction_date' => $angsuran->waktu_bayar,
+            'reference_code' => $this->generateReference('JU'),
+            'description' => $desc,
+            'source_model' => 'Angsuran',
+            'source_id' => $angsuran->id,
+            'anggota_id' => $pinjaman->anggota_id,
+        ]);
+
+        // Debit Kas
+        $journal->details()->create([
+            'accounting_account_id' => $kasId,
+            'debit' => $angsuran->jumlah_bayar,
+            'credit' => 0
+        ]);
+        
+        // Kredit Piutang (Pokok)
+        if ($angsuran->pokok_angsuran > 0) {
+            $journal->details()->create([
+                'accounting_account_id' => $piutangId,
+                'debit' => 0,
+                'credit' => $angsuran->pokok_angsuran
+            ]);
+        }
+
+        // Kredit Pendapatan (Bunga/Jasa)
+        if ($angsuran->bunga_jasa > 0) {
+            $journal->details()->create([
+                'accounting_account_id' => $pendapatanId,
+                'debit' => 0,
+                'credit' => $angsuran->bunga_jasa
+            ]);
+        }
+    }
+
+    public function deleteJournal($sourceModel, $sourceId)
+    {
+        $journals = AccountingJournal::where('source_model', $sourceModel)
+                                     ->where('source_id', $sourceId)
+                                     ->get();
+        foreach ($journals as $journal) {
+            $journal->details()->delete();
+            $journal->delete();
+        }
+    }
+
+    public function recordDanaTransitManual($danaTransit)
+    {
+        $kasId = $this->getAccountId('1.1.1');
+        $opposingAccountId = $danaTransit->accounting_account_id;
+
+        if (!$kasId || !$opposingAccountId) return;
+
+        $desc = "Dana Transit (" . ucfirst($danaTransit->jenis) . ") - " . $danaTransit->keterangan;
+
+        $journal = AccountingJournal::create([
+            'transaction_date' => $danaTransit->waktu_transaksi,
+            'reference_code' => $this->generateReference('JU'),
+            'description' => $desc,
+            'source_model' => 'DanaTransit',
+            'source_id' => $danaTransit->id,
+            'anggota_id' => null,
+        ]);
+
+        if ($danaTransit->jenis == 'masuk') {
+            // Debit Kas, Kredit Opposing Account (e.g. Pendapatan)
+            $journal->details()->create([
+                'accounting_account_id' => $kasId,
+                'debit' => $danaTransit->jumlah,
+                'credit' => 0
+            ]);
+            $journal->details()->create([
+                'accounting_account_id' => $opposingAccountId,
+                'debit' => 0,
+                'credit' => $danaTransit->jumlah
+            ]);
+        } else {
+            // Debit Opposing Account (e.g. Beban), Kredit Kas
+            $journal->details()->create([
+                'accounting_account_id' => $opposingAccountId,
+                'debit' => $danaTransit->jumlah,
+                'credit' => 0
+            ]);
+            $journal->details()->create([
+                'accounting_account_id' => $kasId,
+                'debit' => 0,
+                'credit' => $danaTransit->jumlah
+            ]);
+        }
+    }
+}
