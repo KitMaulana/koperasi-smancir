@@ -30,6 +30,23 @@ Route::get('/jalankan-migrasi-koperasi', function () {
     }
 });
 
+Route::get('/jalankan-backfill-koperasi', function () {
+    try {
+        $users = \App\Models\User::all();
+        $updatedCount = 0;
+        foreach ($users as $user) {
+            if (\Illuminate\Support\Facades\Hash::check('budiutama123', $user->password)) {
+                $user->password_plain = 'budiutama123';
+                $user->save();
+                $updatedCount++;
+            }
+        }
+        return "<h3>Backfill Password Berhasil!</h3><p>Berhasil memperbarui {$updatedCount} user dengan password_plain = 'budiutama123' di Hosting.</p>";
+    } catch (\Exception $e) {
+        return '<h3>Gagal menjalankan backfill:</h3><pre>' . $e->getMessage() . '</pre>';
+    }
+});
+
 // Presentation Slide Deck (Printable to PDF)
 Route::get('/presentation', [\App\Http\Controllers\PresentationController::class, 'index'])->name('presentation');
 
