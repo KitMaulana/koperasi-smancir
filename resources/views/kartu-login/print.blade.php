@@ -126,7 +126,7 @@
         .card-inner {
             position: relative;
             z-index: 2;
-            padding: 3.5mm 4mm;
+            padding: 2.2mm 4mm;
             height: 100%;
             display: flex;
             flex-direction: column;
@@ -173,7 +173,7 @@
         .card-divider {
             border: none;
             border-top: 0.5mm solid rgba(255,255,255,0.4);
-            margin: 1.5mm 0;
+            margin: 0.8mm 0;
             box-shadow: 0 1px 0 rgba(0,0,0,0.1);
         }
 
@@ -185,7 +185,7 @@
             justify-content: center;
         }
         .card-field {
-            margin-bottom: 1mm;
+            margin-bottom: 0.6mm;
         }
         .card-label {
             font-size: 5pt;
@@ -316,7 +316,7 @@
                 </div>
 
                 {{-- Footnote inside card --}}
-                <div style="font-size: 4.2pt; text-align: center; opacity: 0.75; margin-top: 1mm; font-style: italic; width: 100%; letter-spacing: 0.1px;">
+                <div style="font-size: 4pt; text-align: center; opacity: 0.75; margin-top: 0.5mm; font-style: italic; width: 100%; letter-spacing: 0.1px;">
                     *Jika password awal sudah diubah, silakan masuk dengan password baru Anda.
                 </div>
 
