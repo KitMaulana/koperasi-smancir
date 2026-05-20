@@ -253,8 +253,8 @@
             <!-- Daftar Menu Mirip PUSMANCIR -->
             <ul class="list-unstyled components">
                 <li class="menu-heading">Menu Utama</li>
-                <li class="{{ request()->is('/') ? 'active' : '' }}">
-                    <a href="{{ url('/') }}">
+                <li>
+                    <a href="https://budiutama86.com/dashboard">
                         <i class="fa-solid fa-table-cells-large"></i> Dashboard
                     </a>
                 </li>
