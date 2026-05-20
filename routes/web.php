@@ -90,6 +90,31 @@ Route::middleware('auth')->group(function () {
         })->where('jenis_transaksi', 'keluar')->sum('jumlah');
         $totalSimpananSiswa = $totalSimpananSiswaMasuk - $totalSimpananSiswaKeluar;
 
+        // Breakdown Simpanan Guru (Pokok, Wajib, Sukarela)
+        $totalSimpananPokokGuruMasuk = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_simpanan', 'pokok')->where('jenis_transaksi', 'masuk')->sum('jumlah');
+        $totalSimpananPokokGuruKeluar = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_simpanan', 'pokok')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        $totalSimpananPokokGuru = $totalSimpananPokokGuruMasuk - $totalSimpananPokokGuruKeluar;
+
+        $totalSimpananWajibGuruMasuk = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_simpanan', 'wajib')->where('jenis_transaksi', 'masuk')->sum('jumlah');
+        $totalSimpananWajibGuruKeluar = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_simpanan', 'wajib')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        $totalSimpananWajibGuru = $totalSimpananWajibGuruMasuk - $totalSimpananWajibGuruKeluar;
+
+        $totalSimpananSukarelaGuruMasuk = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'masuk')->sum('jumlah');
+        $totalSimpananSukarelaGuruKeluar = Simpanan::whereHas('anggota', function ($q) {
+            $q->where('jenis_anggota', 'guru');
+        })->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        $totalSimpananSukarelaGuru = $totalSimpananSukarelaGuruMasuk - $totalSimpananSukarelaGuruKeluar;
+
         $totalPinjamanBerjalan = Pinjaman::where('status', 'berjalan')->sum('jumlah_pinjam');
         $totalAntrianPinjaman = \App\Models\AntrianPinjaman::where('status', 'menunggu')->count();
         $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
@@ -205,7 +230,10 @@ Route::middleware('auth')->group(function () {
             'modulHutang',
             'modulLunas',
             'tahunPelajaranList',
-            'selectedTahun'
+            'selectedTahun',
+            'totalSimpananPokokGuru',
+            'totalSimpananWajibGuru',
+            'totalSimpananSukarelaGuru'
         ));
     })->name('dashboard');
 

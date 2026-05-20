@@ -59,6 +59,13 @@
                     </h2>
                     <div class="mt-2" style="font-size: 12px; opacity: 0.8;">
                         <div class="mb-1"><i class="fa-solid fa-arrow-trend-up me-1"></i> Akumulasi Rekening</div>
+                        @if(in_array(auth()->user()->role, ['admin', 'admin_ksp']))
+                        <div class="mb-2" style="font-size: 11px; opacity: 0.9; line-height: 1.5; border-left: 2px solid rgba(255,255,255,0.4); padding-left: 8px; margin-top: 6px; margin-bottom: 8px;">
+                            <div><i class="fa-solid fa-circle-dot me-1" style="font-size: 7px; vertical-align: middle;"></i> Pokok: Rp {{ number_format($totalSimpananPokokGuru, 0, ',', '.') }}</div>
+                            <div><i class="fa-solid fa-circle-dot me-1" style="font-size: 7px; vertical-align: middle;"></i> Wajib: Rp {{ number_format($totalSimpananWajibGuru, 0, ',', '.') }}</div>
+                            <div><i class="fa-solid fa-circle-dot me-1" style="font-size: 7px; vertical-align: middle;"></i> Sukarela: Rp {{ number_format($totalSimpananSukarelaGuru, 0, ',', '.') }}</div>
+                        </div>
+                        @endif
                         @if(auth()->user()->role == 'admin')
                         <div>
                             <i class="fa-solid fa-chalkboard-user me-1"></i> Rp {{ number_format($totalSimpananGuru, 0, ',', '.') }} Guru &nbsp;|&nbsp; 
