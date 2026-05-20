@@ -308,12 +308,28 @@
                 </div>
 
                 {{-- Footer --}}
+                @php
+                    $isDefaultPw = false;
+                    if ($anggota->user && $anggota->user->password) {
+                        $isDefaultPw = \Illuminate\Support\Facades\Hash::check('budiutama123', $anggota->user->password);
+                    }
+                @endphp
                 <div class="card-footer-row">
                     <span class="card-member-type">{{ strtoupper($jenis) }}</span>
                     <div class="card-default-pw">
-                        <span>Password Awal:</span>
-                        <strong>budiutama123</strong>
+                        @if ($isDefaultPw)
+                            <span>Password Awal:</span>
+                            <strong>budiutama123</strong>
+                        @else
+                            <span>Password:</span>
+                            <strong style="background: rgba(255,255,255,0.15); border: 1px dashed rgba(255,255,255,0.5); font-size: 7.5pt; font-style: italic; text-transform: none; padding: 0.8mm 2mm;">Sesuai Pilihan</strong>
+                        @endif
                     </div>
+                </div>
+
+                {{-- Footnote inside card --}}
+                <div style="font-size: 4.2pt; text-align: center; opacity: 0.75; margin-top: 1mm; font-style: italic; width: 100%; letter-spacing: 0.1px;">
+                    *Jika password awal sudah diubah, silakan masuk dengan password baru Anda.
                 </div>
 
             </div>
