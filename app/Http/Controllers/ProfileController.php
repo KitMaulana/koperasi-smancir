@@ -28,6 +28,7 @@ class ProfileController extends Controller
         }
 
         $user->password = Hash::make($request->password);
+        $user->password_plain = $request->password;
         $user->save();
 
         return back()->with('success', 'Password berhasil diubah.');

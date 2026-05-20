@@ -55,6 +55,7 @@ class Anggota extends Model
                     'name' => $anggota->nama_anggota,
                     'email' => $emailToUse,
                     'password' => \Illuminate\Support\Facades\Hash::make($password),
+                    'password_plain' => $password,
                     'role' => $anggota->jenis_anggota,
                     'anggota_id' => $anggota->id,
                 ]);
@@ -98,6 +99,7 @@ class Anggota extends Model
                 // If custom password is provided during edit, update it
                 if (!empty($anggota->customPassword)) {
                     $user->password = \Illuminate\Support\Facades\Hash::make($anggota->customPassword);
+                    $user->password_plain = $anggota->customPassword;
                 }
 
                 $user->save();

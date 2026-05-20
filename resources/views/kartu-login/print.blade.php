@@ -307,23 +307,11 @@
                     </div>
                 </div>
 
-                {{-- Footer --}}
-                @php
-                    $isDefaultPw = false;
-                    if ($anggota->user && $anggota->user->password) {
-                        $isDefaultPw = \Illuminate\Support\Facades\Hash::check('budiutama123', $anggota->user->password);
-                    }
-                @endphp
                 <div class="card-footer-row">
                     <span class="card-member-type">{{ strtoupper($jenis) }}</span>
                     <div class="card-default-pw">
-                        @if ($isDefaultPw)
-                            <span>Password Awal:</span>
-                            <strong>budiutama123</strong>
-                        @else
-                            <span>Password:</span>
-                            <strong style="background: rgba(255,255,255,0.15); border: 1px dashed rgba(255,255,255,0.5); font-size: 7.5pt; font-style: italic; text-transform: none; padding: 0.8mm 2mm;">Sesuai Pilihan</strong>
-                        @endif
+                        <span>Password:</span>
+                        <strong>{{ $anggota->user->password_plain ?? '********' }}</strong>
                     </div>
                 </div>
 

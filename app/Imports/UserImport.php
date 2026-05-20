@@ -20,13 +20,15 @@ class UserImport implements ToModel, WithHeadingRow
             return null;
         }
 
-        $password = isset($row['password']) ? Hash::make($row['password']) : Hash::make('budiutama123');
+        $passwordPlain = $row['password'] ?? 'budiutama123';
+        $passwordHash = Hash::make($passwordPlain);
 
         return new User([
             'name'     => $row['name'] ?? $row['nama'] ?? 'User',
             'email'    => $row['email'],
             'role'     => $row['role'] ?? 'siswa',
-            'password' => $password,
+            'password' => $passwordHash,
+            'password_plain' => $passwordPlain,
         ]);
     }
 }
