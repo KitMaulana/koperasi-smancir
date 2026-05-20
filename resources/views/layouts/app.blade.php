@@ -308,6 +308,9 @@
                         <i class="fa-solid fa-chalkboard-user"></i> Simpanan Guru
                     </a>
                     <ul class="collapse list-unstyled {{ request()->is('simpanan-guru*') ? 'show' : '' }}" id="simpananGuruSubmenu" style="padding-left: 20px;">
+                        <li class="{{ request()->is('simpanan-guru/pokok') ? 'active' : '' }}">
+                            <a href="{{ route('simpanan-guru.pokok') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Pokok</a>
+                        </li>
                         <li class="{{ request()->is('simpanan-guru/wajib') ? 'active' : '' }}">
                             <a href="{{ route('simpanan-guru.wajib') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Wajib</a>
                         </li>

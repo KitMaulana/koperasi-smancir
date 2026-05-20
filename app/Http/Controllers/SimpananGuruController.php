@@ -11,6 +11,30 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class SimpananGuruController extends Controller
 {
+    public function pokok(Request $request)
+    {
+        $search = $request->input('search');
+        $perPage = $request->input('per_page', 10);
+        $query = Anggota::where('jenis_anggota', 'guru')->where('status', 'aktif');
+
+        if ($search) {
+            $query->where('nama_anggota', 'like', '%' . $search . '%');
+        }
+
+        $gurus = $query->with(['simpanans' => function($q) {
+                    $q->where('jenis_simpanan', 'pokok')->orderBy('waktu_transaksi', 'asc');
+                }])->paginate($perPage)->appends($request->query());
+        
+        foreach ($gurus as $guru) {
+            $guru->saldo_pokok = $guru->simpanans->where('jenis_transaksi', 'masuk')->sum('jumlah')
+                               - $guru->simpanans->where('jenis_transaksi', 'keluar')->sum('jumlah');
+        }
+
+        $semuaGuru = Anggota::where('jenis_anggota', 'guru')->where('status', 'aktif')->orderBy('nama_anggota')->get();
+
+        return view('simpanan-guru.pokok', compact('gurus', 'semuaGuru', 'search', 'perPage'));
+    }
+
     public function wajib(Request $request)
     {
         $search = $request->input('search');
@@ -63,7 +87,7 @@ class SimpananGuruController extends Controller
     {
         $request->validate([
             'anggota_id' => 'required|exists:anggotas,id',
-            'jenis_simpanan' => 'required|in:wajib,sukarela',
+            'jenis_simpanan' => 'required|in:pokok,wajib,sukarela',
             'jenis_transaksi' => 'required|in:masuk,keluar',
             'jumlah' => 'required|numeric|min:1',
             'waktu_transaksi' => 'required|date'
@@ -164,6 +188,11 @@ class SimpananGuruController extends Controller
         });
 
         return back()->with('success', 'Transaksi berhasil dihapus!');
+    }
+
+    public function pokokPdf($id, Request $request)
+    {
+        return $this->exportHistory($id, 'pokok', $request->get('format', 'pdf'));
     }
 
     public function wajibPdf($id, Request $request)

@@ -231,11 +231,13 @@ Route::middleware('auth')->group(function () {
 
     // Simpanan Guru
     Route::prefix('simpanan-guru')->group(function () {
+        Route::get('/pokok', [SimpananGuruController::class, 'pokok'])->name('simpanan-guru.pokok');
         Route::get('/wajib', [SimpananGuruController::class, 'wajib'])->name('simpanan-guru.wajib');
         Route::get('/sukarela', [SimpananGuruController::class, 'sukarela'])->name('simpanan-guru.sukarela');
         Route::post('/store', [SimpananGuruController::class, 'store'])->name('simpanan-guru.store');
         Route::put('/{id}', [SimpananGuruController::class, 'update'])->name('simpanan-guru.update');
         Route::delete('/{id}', [SimpananGuruController::class, 'destroy'])->name('simpanan-guru.destroy');
+        Route::get('/pokok/pdf/{id}', [SimpananGuruController::class, 'pokokPdf'])->name('simpanan-guru.pokok.pdf');
         Route::get('/wajib/pdf/{id}', [SimpananGuruController::class, 'wajibPdf'])->name('simpanan-guru.wajib.pdf');
         Route::get('/sukarela/pdf/{id}', [SimpananGuruController::class, 'sukarelaPdf'])->name('simpanan-guru.sukarela.pdf');
     });

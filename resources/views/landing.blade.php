@@ -96,7 +96,7 @@
 
         .welcome-title {
             font-family: 'Outfit', sans-serif;
-            font-size: 2.2rem;
+            font-size: 1.95rem;
             font-weight: 800;
             background: linear-gradient(135deg, var(--primary-blue), var(--secondary-blue));
             -webkit-background-clip: text;
@@ -137,6 +137,38 @@
         
         .btn-login:hover i {
             transform: translateX(5px);
+        }
+
+        /* Uniform Button Styling */
+        .btn-seragam {
+            background: linear-gradient(135deg, var(--accent-orange), #e06000);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 700;
+            padding: 15px 40px;
+            border-radius: 50px;
+            border: none;
+            box-shadow: 0 10px 20px rgba(253, 126, 20, 0.3);
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-seragam:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 25px rgba(253, 126, 20, 0.4);
+            color: white;
+        }
+
+        .btn-seragam svg {
+            transition: transform 0.3s ease;
+        }
+        
+        .btn-seragam:hover svg {
+            transform: scale(1.15);
         }
 
         /* Partners Section */
@@ -183,7 +215,7 @@
 
         @media (max-width: 768px) {
             .welcome-title {
-                font-size: 1.6rem;
+                font-size: 1.35rem;
             }
             .partner-logos {
                 gap: 20px;
@@ -217,13 +249,23 @@
             SMAN 1 Ciruas
         </h1>
         
-        <!-- Action Button -->
-        <a href="{{ route('login') }}" class="btn-login mt-2">
-            LOGIN
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-arrow-right-circle-fill" viewBox="0 0 16 16" style="transition: transform 0.3s ease;">
-                <path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM4.5 7.5a.5.5 0 0 0 0 1h5.793l-2.147 2.146a.5.5 0 0 0 .708.708l3-3a.5.5 0 0 0 0-.708l-3-3a.5.5 0 1 0-.708.708L10.293 7.5H4.5z"/>
-            </svg>
-        </a>
+        <div class="d-flex flex-column align-items-center gap-3 justify-content-center mt-2">
+            <!-- Action Button -->
+            <a href="{{ route('login') }}" class="btn-login">
+                LOGIN ANGGOTA KOPERASI
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-arrow-right-circle-fill" viewBox="0 0 16 16" style="transition: transform 0.3s ease;">
+                    <path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM4.5 7.5a.5.5 0 0 0 0 1h5.793l-2.147 2.146a.5.5 0 0 0 .708.708l3-3a.5.5 0 0 0 0-.708l-3-3a.5.5 0 1 0-.708.708L10.293 7.5H4.5z"/>
+                </svg>
+            </a>
+
+            <!-- Uniform Button -->
+            <a href="https://budiutama86.com/pesan-seragam" target="_blank" class="btn-seragam">
+                KLIK DISINI UNTUK PESAN SERAGAM SEKOLAH
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-bag-check-fill" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M10.5 3.5a2.5 2.5 0 0 0-5 0V4h5v-.5zm1 0V4H15v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V4h3.5v-.5a3.5 3.5 0 1 1 7 0zm-.646 5.354a.5.5 0 0 0-.708-.708L7.5 10.793 6.354 9.646a.5.5 0 1 0-.708.708l1.5 1.5a.5.5 0 0 0 .708 0l3-3z"/>
+                </svg>
+            </a>
+        </div>
 
         <!-- Partners -->
         <div class="partners-section">

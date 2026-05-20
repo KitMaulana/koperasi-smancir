@@ -21,6 +21,14 @@ class SimpananPribadiController extends Controller
         $anggota = Anggota::findOrFail($user->anggota_id);
         
         if ($user->role == 'guru') {
+            // Pokok
+            $historiPokok = Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'pokok')
+                ->orderBy('waktu_transaksi', 'desc')
+                ->get();
+            $saldoPokok = $historiPokok->where('jenis_transaksi', 'masuk')->sum('jumlah') 
+                        - $historiPokok->where('jenis_transaksi', 'keluar')->sum('jumlah');
+
             // Wajib
             $historiWajib = Simpanan::where('anggota_id', $anggota->id)
                 ->where('jenis_simpanan', 'wajib')
@@ -37,7 +45,7 @@ class SimpananPribadiController extends Controller
             $saldoSukarela = $historiSukarela->where('jenis_transaksi', 'masuk')->sum('jumlah') 
                            - $historiSukarela->where('jenis_transaksi', 'keluar')->sum('jumlah');
 
-            return view('simpanan-pribadi.index', compact('anggota', 'historiWajib', 'saldoWajib', 'historiSukarela', 'saldoSukarela'));
+            return view('simpanan-pribadi.index', compact('anggota', 'historiPokok', 'saldoPokok', 'historiWajib', 'saldoWajib', 'historiSukarela', 'saldoSukarela'));
         } elseif ($user->role == 'siswa') {
             // Tabungan Siswa
             // Dalam sistem ini tabungan siswa disimpan dengan jenis_simpanan 'wajib' menurut code store-nya, atau disamaratakan. 
@@ -65,7 +73,7 @@ class SimpananPribadiController extends Controller
         $anggota = Anggota::findOrFail($user->anggota_id);
 
         if ($user->role == 'guru') {
-            if (!in_array($jenis, ['wajib', 'sukarela'])) {
+            if (!in_array($jenis, ['pokok', 'wajib', 'sukarela'])) {
                 abort(404);
             }
             

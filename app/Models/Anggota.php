@@ -120,4 +120,33 @@ class Anggota extends Model
     {
         return $this->hasMany(Pinjaman::class);
     }
+
+    public function getNoHpAttribute($value)
+    {
+        if (empty($value)) {
+            return $value;
+        }
+
+        $value = trim($value);
+        if (preg_match('/^[1-9]/', $value) && !str_starts_with($value, '62') && !str_starts_with($value, '+62')) {
+            return '0' . $value;
+        }
+
+        return $value;
+    }
+
+    public function setNoHpAttribute($value)
+    {
+        if (empty($value)) {
+            $this->attributes['no_hp'] = null;
+            return;
+        }
+
+        $value = trim($value);
+        if (preg_match('/^[1-9]/', $value) && !str_starts_with($value, '62') && !str_starts_with($value, '+62')) {
+            $value = '0' . $value;
+        }
+
+        $this->attributes['no_hp'] = $value;
+    }
 }
