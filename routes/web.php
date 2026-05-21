@@ -119,8 +119,8 @@ Route::middleware('auth')->group(function () {
         $totalAntrianPinjaman = \App\Models\AntrianPinjaman::where('status', 'menunggu')->count();
         $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
 
-        $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')->sum('jumlah');
-        $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')->sum('jumlah');
+        $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')->where('exclude_calculation', false)->sum('jumlah');
+        $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')->where('exclude_calculation', false)->sum('jumlah');
         $saldoTransit = $transitMasuk - $transitKeluar;
 
         $kopmartDebit = \App\Models\KopmartTransaction::sum('debit');
@@ -250,6 +250,15 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/anggota', [AnggotaController::class, 'index'])->name('anggota.index');
     Route::post('/anggota/bulk-delete', [AnggotaController::class, 'bulkDestroy'])->name('anggota.bulk_delete');
+
+    // WhatsApp Notifications
+    Route::get('/admin/wa-notifikasi', [\App\Http\Controllers\WhatsappNotificationController::class, 'index'])->name('wa-notifikasi.index');
+    Route::get('/admin/wa-notifikasi/settings', [\App\Http\Controllers\WhatsappNotificationController::class, 'settings'])->name('wa-notifikasi.settings');
+    Route::post('/admin/wa-notifikasi/settings', [\App\Http\Controllers\WhatsappNotificationController::class, 'saveSettings'])->name('wa-notifikasi.settings.save');
+    Route::post('/admin/wa-notifikasi/send/{id}', [\App\Http\Controllers\WhatsappNotificationController::class, 'sendSingle'])->name('wa-notifikasi.send-single');
+    Route::get('/admin/wa-notifikasi/pending-ids', [\App\Http\Controllers\WhatsappNotificationController::class, 'getPendingIds'])->name('wa-notifikasi.pending-ids');
+    Route::delete('/admin/wa-notifikasi/{id}', [\App\Http\Controllers\WhatsappNotificationController::class, 'destroy'])->name('wa-notifikasi.destroy');
+    Route::post('/admin/wa-notifikasi/bulk-delete', [\App\Http\Controllers\WhatsappNotificationController::class, 'bulkDestroy'])->name('wa-notifikasi.bulk-delete');
     Route::get('/anggota/create', [AnggotaController::class, 'create'])->name('anggota.create');
     Route::post('/anggota', [AnggotaController::class, 'store'])->name('anggota.store');
     Route::get('/anggota/{anggotum}/edit', [AnggotaController::class, 'edit'])->name('anggota.edit');
@@ -315,6 +324,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/dana-transit', [\App\Http\Controllers\DanaTransitController::class, 'store'])->name('dana-transit.store');
     Route::put('/dana-transit/{id}', [\App\Http\Controllers\DanaTransitController::class, 'update'])->name('dana-transit.update');
     Route::delete('/dana-transit/{id}', [\App\Http\Controllers\DanaTransitController::class, 'destroy'])->name('dana-transit.destroy');
+    Route::patch('/dana-transit/{id}/toggle-calculation', [\App\Http\Controllers\DanaTransitController::class, 'toggleCalculation'])->name('dana-transit.toggle-calculation');
+    Route::post('/dana-transit/bulk-action', [\App\Http\Controllers\DanaTransitController::class, 'bulkAction'])->name('dana-transit.bulk-action');
 
     // Pembukuan Kopmart
     Route::get('/kopmart', [\App\Http\Controllers\KopmartController::class, 'index'])->name('kopmart.index');

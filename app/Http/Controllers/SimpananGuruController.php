@@ -118,6 +118,46 @@ class SimpananGuruController extends Controller
             'waktu_transaksi' => $request->waktu_transaksi
         ]);
 
+        // QUEUE WHATSAPP NOTIFICATION
+        if ($simpanan->jenis_transaksi == 'masuk') {
+            $anggota = \App\Models\Anggota::find($simpanan->anggota_id);
+            $totalMasuk = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', $simpanan->jenis_simpanan)->where('jenis_transaksi', 'masuk')->sum('jumlah');
+            $totalKeluar = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', $simpanan->jenis_simpanan)->where('jenis_transaksi', 'keluar')->sum('jumlah');
+            $saldo = $totalMasuk - $totalKeluar;
+            
+            // Calculate individual balances
+            $pokokMasuk = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', 'pokok')->where('jenis_transaksi', 'masuk')->sum('jumlah');
+            $pokokKeluar = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', 'pokok')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+            $saldoPokok = $pokokMasuk - $pokokKeluar;
+
+            $wajibMasuk = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', 'wajib')->where('jenis_transaksi', 'masuk')->sum('jumlah');
+            $wajibKeluar = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', 'wajib')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+            $saldoWajib = $wajibMasuk - $wajibKeluar;
+
+            $sukarelaMasuk = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'masuk')->sum('jumlah');
+            $sukarelaKeluar = \App\Models\Simpanan::where('anggota_id', $anggota->id)->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'keluar')->sum('jumlah');
+            $saldoSukarela = $sukarelaMasuk - $sukarelaKeluar;
+
+            $jenisSimpananMap = [
+                'pokok' => 'Simpanan Pokok',
+                'wajib' => 'Simpanan Wajib',
+                'sukarela' => 'Simpanan Sukarela',
+            ];
+            $tipeTransaksi = $jenisSimpananMap[$simpanan->jenis_simpanan] ?? 'Simpanan';
+            
+            \App\Services\WhatsAppService::queue($anggota, $tipeTransaksi, $simpanan->id, [
+                'nama' => $anggota->nama_anggota,
+                'jenis_simpanan' => ucfirst($simpanan->jenis_simpanan),
+                'nominal' => 'Rp ' . number_format($simpanan->jumlah, 0, ',', '.'),
+                'tanggal' => \Carbon\Carbon::parse($simpanan->waktu_transaksi)->translatedFormat('d F Y'),
+                'saldo' => 'Rp ' . number_format($saldo, 0, ',', '.'),
+                'saldo_pokok' => 'Rp ' . number_format($saldoPokok, 0, ',', '.'),
+                'saldo_wajib' => 'Rp ' . number_format($saldoWajib, 0, ',', '.'),
+                'saldo_sukarela' => 'Rp ' . number_format($saldoSukarela, 0, ',', '.'),
+                'saldo_total' => 'Rp ' . number_format($saldoPokok + $saldoWajib + $saldoSukarela, 0, ',', '.')
+            ]);
+        }
+
         return back()->with('success', 'Transaksi berhasil disimpan!');
     }
 

@@ -459,6 +459,17 @@
                         </li>
                     </ul>
                 </li>
+                <li class="{{ request()->is('admin/wa-notifikasi*') ? 'active' : '' }}">
+                    <a href="{{ route('wa-notifikasi.index') }}">
+                        <i class="fa-brands fa-whatsapp"></i> Notifikasi WA
+                        @php
+                            $pendingWACount = \App\Models\WhatsappNotification::where('status', 'pending')->count();
+                        @endphp
+                        @if($pendingWACount > 0)
+                            <span class="badge bg-danger ms-auto rounded-pill">{{ $pendingWACount }}</span>
+                        @endif
+                    </a>
+                </li>
                 <li class="{{ request()->is('data-penting*') ? 'active' : '' }}">
                     <a href="{{ route('data-penting.index') }}">
                         <i class="fa-solid fa-file-shield"></i> Data Penting

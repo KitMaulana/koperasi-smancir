@@ -78,6 +78,9 @@
             <button type="button" class="btn btn-primary fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalInputPinjaman" style="border-radius: 8px;">
                 <i class="fa-solid fa-plus me-1"></i> Ajukan Pinjaman
             </button>
+            <button type="button" class="btn btn-success fw-bold px-3 ms-2" data-bs-toggle="modal" data-bs-target="#modalInputAngsuranGlobal" style="border-radius: 8px;">
+                <i class="fa-solid fa-money-bill-wave me-1"></i> Input Angsuran
+            </button>
         </div>
     </div>
 </div>
@@ -625,7 +628,263 @@
     </div>
 </div>
 
+<!-- Modal Input Angsuran Global -->
+<div class="modal fade" id="modalInputAngsuranGlobal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="{{ route('pinjaman.angsuran.store') }}" method="POST">
+            @csrf
+            
+            <div class="modal-content" style="border-radius: 12px;">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold">Input Angsuran Global</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Pilih Guru</label>
+                        <select name="pinjaman_id" id="selectGuruAngsuranGlobal" class="form-select" required>
+                            <option value="" selected disabled>-- Pilih Guru (Yang Punya Pinjaman) --</option>
+                            @foreach($semuaGuru as $g)
+                                @if($g->pinjaman_berjalan && $g->pinjaman_berjalan->status == 'berjalan')
+                                    @php
+                                        $pb = $g->pinjaman_berjalan;
+                                        $sisaPinjaman = $pb->jumlah_pinjam - $pb->angsurans->sum('pokok_angsuran');
+                                        $jasaBaru = $pb->jumlah_pinjam * 0.005;
+                                        $jasaLamaAng = ($pb->isTopup() && !$pb->pokokLamaSudahLunas()) ? $pb->jasa_lama : 0;
+                                        $isTopup = ($pb->isTopup() && !$pb->pokokLamaSudahLunas()) ? 1 : 0;
+                                    @endphp
+                                    <option value="{{ $pb->id }}" 
+                                            data-sisa="{{ $sisaPinjaman }}"
+                                            data-jumlah-pinjam="{{ $pb->jumlah_pinjam }}"
+                                            data-jasa-baru="{{ $jasaBaru }}"
+                                            data-jasa-lama="{{ $jasaLamaAng }}"
+                                            data-istopup="{{ $isTopup }}">
+                                        {{ $g->nama_anggota }} ({{ $g->kode_anggota }}) - Sisa: Rp {{ number_format($sisaPinjaman, 0, ',', '.') }}
+                                    </option>
+                                @endif
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div id="infoAngsuranGlobal" style="display: none;">
+                        
+                        <!-- Dynamic Alerts -->
+                        <div id="alertJasaNormalGlobal" class="alert alert-info py-2 mb-3" style="font-size: 13px; display: none;">
+                            Jasa/bunga ditarik sebesar <strong>0.5% dari Jumlah Pinjaman Awal</strong>. Sisa pembayaran akan dialokasikan ke <strong>Pokok</strong>.
+                        </div>
+                        
+                        <div id="alertJasaTopupGlobal" class="jasa-breakdown mb-3" style="display: none;">
+                            <div class="fw-bold mb-2" style="font-size: 13px; color: var(--smancir-blue);">
+                                <i class="fa-solid fa-layer-group me-1"></i> Info Jasa Berlapis (Top-Up)
+                            </div>
+                            <div class="jasa-item">
+                                <span>Jasa baru (0.5% × <span id="spanTopupPinjamanAwal"></span>):</span>
+                                <strong class="text-primary" id="spanTopupJasaBaru"></strong>
+                            </div>
+                            <div class="jasa-item">
+                                <span>Jasa lama (dari pinjaman sebelumnya):</span>
+                                <strong class="text-warning" id="spanTopupJasaLama"></strong>
+                            </div>
+                            <div class="jasa-item jasa-total">
+                                <span>Total jasa/bulan:</span>
+                                <strong class="text-danger" id="spanTopupTotalJasa"></strong>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" style="font-size:14px; font-weight:600;">Sisa Pinjaman (Pokok)</label>
+                            <input type="text" class="form-control text-danger fw-bold" id="sisaPinjamanGlobal" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" style="font-size:14px; font-weight:600;">Waktu Pembayaran</label>
+                            <input type="datetime-local" class="form-control" name="waktu_bayar" value="{{ now()->format('Y-m-d\TH:i') }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" style="font-size:14px; font-weight:600;">Nominal Bayar (Rp)</label>
+                            <input type="text" class="form-control format-rupiah" data-target="realNominalAngsuranGlobal" id="inputNominalAngsuranGlobal" onkeyup="hitungPecahanGlobal()" required>
+                            <input type="hidden" name="jumlah_bayar" id="realNominalAngsuranGlobal" required>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <input type="hidden" name="bunga_jasa" id="realBungaJasaGlobal">
+                            <input type="hidden" name="pokok_angsuran" id="realPokokAngsuranGlobal">
+
+                            <div class="col-4" id="colJasaBaruGlobal" style="display:none;">
+                                <label class="form-label" style="font-size:12px; font-weight:600;">Jasa Baru</label>
+                                <input type="text" class="form-control text-primary format-rupiah-manual" id="tampilJasaBaruGlobal" data-real="realJasaBaruGlobal" onkeyup="hitungManualJasaGlobal(true)">
+                                <input type="hidden" id="realJasaBaruGlobal">
+                            </div>
+                            <div class="col-4" id="colJasaLamaGlobal" style="display:none;">
+                                <label class="form-label" style="font-size:12px; font-weight:600;">Jasa Lama</label>
+                                <input type="text" class="form-control text-warning format-rupiah-manual" id="tampilJasaLamaGlobal" data-real="realJasaLamaGlobal" onkeyup="hitungManualJasaGlobal(true)">
+                                <input type="hidden" id="realJasaLamaGlobal">
+                            </div>
+
+                            <div class="col-6" id="colJasaGlobal" style="display:block;">
+                                <label class="form-label" style="font-size:12px; font-weight:600;">Jasa (0.5%)</label>
+                                <input type="text" class="form-control text-info format-rupiah-manual" id="tampilJasaGlobal" data-real="realBungaJasaGlobal" onkeyup="hitungManualJasaGlobal(false)">
+                            </div>
+                            
+                            <div class="col-6" id="colPokokGlobal" style="display:block;">
+                                <label class="form-label" style="font-size:12px; font-weight:600;">Pokok</label>
+                                <input type="text" class="form-control text-success format-rupiah-manual" id="tampilPokokGlobal" data-real="realPokokAngsuranGlobal" onkeyup="hitungManualPokokGlobal()">
+                            </div>
+                        </div>
+
+                        <div class="alert alert-info py-2" style="font-size: 11px;">
+                            <i class="fa-solid fa-info-circle me-1"></i>
+                            Pecahan Jasa dan Pokok akan menyesuaikan otomatis saat Nominal diketik, namun dapat diubah manual.
+                        </div>
+
+                        <div class="d-flex justify-content-end mt-4">
+                            <button type="submit" class="btn btn-primary px-4 fw-bold">Bayar Angsuran</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
+function cekGuruAngsuranGlobal(val, selectEl) {
+    if (!val) {
+        document.getElementById('infoAngsuranGlobal').style.display = 'none';
+        return;
+    }
+    
+    // Find the selected option to get data attributes
+    const option = selectEl.querySelector('option[value="' + val + '"]');
+    if (option) {
+        const sisa = parseFloat(option.getAttribute('data-sisa')) || 0;
+        const isTopup = parseInt(option.getAttribute('data-istopup')) || 0;
+        const pinjamanAwal = parseFloat(option.getAttribute('data-jumlah-pinjam')) || 0;
+        const jasaBaru = parseFloat(option.getAttribute('data-jasa-baru')) || 0;
+        const jasaLama = parseFloat(option.getAttribute('data-jasa-lama')) || 0;
+        const totalJasa = jasaBaru + jasaLama;
+
+        document.getElementById('sisaPinjamanGlobal').value = formatRp(sisa);
+        
+        if (isTopup) {
+            document.getElementById('alertJasaNormalGlobal').style.display = 'none';
+            document.getElementById('alertJasaTopupGlobal').style.display = 'block';
+            document.getElementById('spanTopupPinjamanAwal').textContent = formatRp(pinjamanAwal);
+            document.getElementById('spanTopupJasaBaru').textContent = formatRp(jasaBaru);
+            document.getElementById('spanTopupJasaLama').textContent = formatRp(jasaLama);
+            document.getElementById('spanTopupTotalJasa').textContent = formatRp(totalJasa);
+        } else {
+            document.getElementById('alertJasaTopupGlobal').style.display = 'none';
+            document.getElementById('alertJasaNormalGlobal').style.display = 'block';
+        }
+
+        document.getElementById('infoAngsuranGlobal').style.display = 'block';
+        
+        // Trigger calculation in case there's already a nominal
+        hitungPecahanGlobal();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const selectEl = document.getElementById('selectGuruAngsuranGlobal');
+    if (selectEl) {
+        new TomSelect(selectEl, {
+            create: false,
+            sortField: {
+                field: "text",
+                direction: "asc"
+            },
+            onChange: function(value) {
+                cekGuruAngsuranGlobal(value, selectEl);
+            }
+        });
+    }
+});
+
+function hitungPecahanGlobal() {
+    const selectEl = document.getElementById('selectGuruAngsuranGlobal');
+    const selected = selectEl.options[selectEl.selectedIndex];
+    if (!selected || !selected.value) return;
+
+    const sisaPinjaman = parseFloat(selected.getAttribute('data-sisa')) || 0;
+    const isTopup = parseInt(selected.getAttribute('data-istopup')) || 0;
+    const pinjamanAwal = parseFloat(selected.getAttribute('data-jumlah-pinjam')) || 0;
+    const jasaLamaVal = parseFloat(selected.getAttribute('data-jasa-lama')) || 0;
+
+    const rawVal = document.getElementById('realNominalAngsuranGlobal').value;
+    const nominal = parseInt(rawVal, 10) || 0;
+
+    const jasaBaru = pinjamanAwal * 0.005;
+    const jasaLama = isTopup ? jasaLamaVal : 0;
+    const totalJasa = jasaBaru + jasaLama;
+    let pokok = nominal - totalJasa;
+    if (pokok < 0) pokok = 0;
+    
+    if (sisaPinjaman !== undefined && sisaPinjaman !== null && pokok > sisaPinjaman) {
+        pokok = sisaPinjaman;
+    }
+
+    const elRealJasa = document.getElementById('realBungaJasaGlobal');
+    const elRealPokok = document.getElementById('realPokokAngsuranGlobal');
+    if(elRealJasa) elRealJasa.value = totalJasa;
+    if(elRealPokok) elRealPokok.value = pokok;
+
+    if (isTopup) {
+        document.getElementById('colJasaBaruGlobal').style.display = 'block';
+        document.getElementById('colJasaLamaGlobal').style.display = 'block';
+        document.getElementById('colJasaGlobal').style.display = 'none';
+
+        setManualRp('tampilJasaBaruGlobal', 'realJasaBaruGlobal', jasaBaru);
+        setManualRp('tampilJasaLamaGlobal', 'realJasaLamaGlobal', jasaLama);
+    } else {
+        document.getElementById('colJasaBaruGlobal').style.display = 'none';
+        document.getElementById('colJasaLamaGlobal').style.display = 'none';
+        document.getElementById('colJasaGlobal').style.display = 'block';
+
+        setManualRp('tampilJasaGlobal', 'realBungaJasaGlobal', totalJasa);
+    }
+    setManualRp('tampilPokokGlobal', 'realPokokAngsuranGlobal', pokok);
+}
+
+function hitungManualJasaGlobal(isTopup) {
+    const nominal = parseInt(document.getElementById('realNominalAngsuranGlobal').value) || 0;
+    let totalJasa = 0;
+    
+    if(isTopup) {
+        const jBaru = parseInt(document.getElementById('realJasaBaruGlobal').value) || 0;
+        const jLama = parseInt(document.getElementById('realJasaLamaGlobal').value) || 0;
+        totalJasa = jBaru + jLama;
+    } else {
+        totalJasa = parseInt(document.getElementById('realBungaJasaGlobal').value) || 0;
+    }
+    
+    let pokok = nominal - totalJasa;
+    if(pokok < 0) pokok = 0;
+    
+    setManualRp('tampilPokokGlobal', 'realPokokAngsuranGlobal', pokok);
+    const elTotalJasa = document.getElementById('realBungaJasaGlobal');
+    if(elTotalJasa) elTotalJasa.value = totalJasa;
+}
+
+function hitungManualPokokGlobal() {
+    const selectEl = document.getElementById('selectGuruAngsuranGlobal');
+    const selected = selectEl.options[selectEl.selectedIndex];
+    const isTopup = selected ? (parseInt(selected.getAttribute('data-istopup')) || 0) : 0;
+
+    const nominal = parseInt(document.getElementById('realNominalAngsuranGlobal').value) || 0;
+    const pokok = parseInt(document.getElementById('realPokokAngsuranGlobal').value) || 0;
+    let jasa = nominal - pokok;
+    if(jasa < 0) jasa = 0;
+    
+    if(isTopup) {
+        setManualRp('tampilJasaBaruGlobal', 'realJasaBaruGlobal', jasa);
+        const jLama = parseInt(document.getElementById('realJasaLamaGlobal').value) || 0;
+        document.getElementById('realBungaJasaGlobal').value = jasa + jLama;
+    } else {
+        setManualRp('tampilJasaGlobal', 'realBungaJasaGlobal', jasa);
+    }
+}
+
 // Format Rupiah
 document.addEventListener('DOMContentLoaded', function() {
     const formatRupiahInputs = document.querySelectorAll('.format-rupiah');

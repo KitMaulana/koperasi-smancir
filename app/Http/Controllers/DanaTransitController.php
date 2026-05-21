@@ -11,12 +11,19 @@ class DanaTransitController extends Controller
     {
         $perPage = $request->input('per_page', 10);
         $filter = $request->input('filter', 'semua');
+        $statusHitung = $request->input('status_hitung', 'semua');
         $search = $request->input('search');
 
         $query = DanaTransit::with('account');
 
         if ($filter && $filter !== 'semua') {
             $query->where('jenis', $filter);
+        }
+
+        if ($statusHitung === 'dihitung') {
+            $query->where('exclude_calculation', false);
+        } elseif ($statusHitung === 'diabaikan') {
+            $query->where('exclude_calculation', true);
         }
 
         if ($search) {
@@ -27,13 +34,13 @@ class DanaTransitController extends Controller
             ->paginate($perPage)
             ->appends($request->query());
 
-        $totalMasuk = DanaTransit::where('jenis', 'masuk')->sum('jumlah');
-        $totalKeluar = DanaTransit::where('jenis', 'keluar')->sum('jumlah');
+        $totalMasuk = DanaTransit::where('jenis', 'masuk')->where('exclude_calculation', false)->sum('jumlah');
+        $totalKeluar = DanaTransit::where('jenis', 'keluar')->where('exclude_calculation', false)->sum('jumlah');
         $saldoTransit = $totalMasuk - $totalKeluar;
 
         $accounts = \App\Models\AccountingAccount::orderBy('code', 'asc')->get();
 
-        return view('dana-transit.index', compact('transaksis', 'perPage', 'filter', 'search', 'totalMasuk', 'totalKeluar', 'saldoTransit', 'accounts'));
+        return view('dana-transit.index', compact('transaksis', 'perPage', 'filter', 'statusHitung', 'search', 'totalMasuk', 'totalKeluar', 'saldoTransit', 'accounts'));
     }
 
     public function store(Request $request)
@@ -44,6 +51,7 @@ class DanaTransitController extends Controller
             'keterangan' => 'required|string|max:500',
             'waktu_transaksi' => 'required|date',
             'accounting_account_id' => 'required|exists:accounting_accounts,id',
+            'exclude_calculation' => 'nullable|boolean',
         ]);
 
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
@@ -57,6 +65,7 @@ class DanaTransitController extends Controller
             'sumber' => 'manual',
             'accounting_account_id' => $request->accounting_account_id,
             'waktu_transaksi' => $request->waktu_transaksi,
+            'exclude_calculation' => $request->has('exclude_calculation') ? true : false,
         ]);
 
         $accountingService = app(\App\Services\AccountingService::class);
@@ -73,6 +82,7 @@ class DanaTransitController extends Controller
             'keterangan' => 'required|string|max:500',
             'waktu_transaksi' => 'required|date',
             'accounting_account_id' => 'required|exists:accounting_accounts,id',
+            'exclude_calculation' => 'nullable|boolean',
         ]);
 
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
@@ -88,6 +98,7 @@ class DanaTransitController extends Controller
                 'keterangan' => $request->keterangan,
                 'accounting_account_id' => $request->accounting_account_id,
                 'waktu_transaksi' => $request->waktu_transaksi,
+                'exclude_calculation' => $request->has('exclude_calculation') ? true : false,
             ]);
 
             $accountingService = app(\App\Services\AccountingService::class);
@@ -113,5 +124,98 @@ class DanaTransitController extends Controller
         });
 
         return back()->with('success', 'Transaksi dana transit berhasil dihapus!');
+    }
+
+    public function toggleCalculation($id)
+    {
+        $transaksi = DanaTransit::findOrFail($id);
+
+        if (\App\Models\AccountingPeriod::isClosed($transaksi->waktu_transaksi)) {
+            return back()->with('error', 'Gagal mengubah status: Periode akuntansi tersebut sudah ditutup (Closed).');
+        }
+
+        \DB::transaction(function () use ($transaksi) {
+            $transaksi->update([
+                'exclude_calculation' => !$transaksi->exclude_calculation,
+            ]);
+
+            $accountingService = app(\App\Services\AccountingService::class);
+            $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+            $accountingService->recordDanaTransitManual($transaksi);
+        });
+
+        $status = $transaksi->exclude_calculation ? 'diabaikan dari' : 'dimasukkan kembali ke';
+        return back()->with('success', "Transaksi berhasil {$status} perhitungan saldo!");
+    }
+
+    public function bulkAction(Request $request)
+    {
+        $request->validate([
+            'ids' => 'required|array',
+            'ids.*' => 'exists:dana_transits,id',
+            'bulk_action' => 'required|in:delete,exclude,include',
+        ]);
+
+        $ids = $request->ids;
+        $action = $request->bulk_action;
+
+        $closedPeriodsCount = 0;
+        $validTransactions = [];
+
+        foreach ($ids as $id) {
+            $transaksi = DanaTransit::findOrFail($id);
+            if (\App\Models\AccountingPeriod::isClosed($transaksi->waktu_transaksi)) {
+                $closedPeriodsCount++;
+            } else {
+                $validTransactions[] = $transaksi;
+            }
+        }
+
+        if (count($validTransactions) === 0) {
+            return back()->with('error', "Gagal melakukan aksi massal: Semua transaksi yang dipilih berada pada periode akuntansi yang sudah ditutup.");
+        }
+
+        $accountingService = app(\App\Services\AccountingService::class);
+        $successCount = 0;
+
+        \DB::transaction(function () use ($validTransactions, $action, $accountingService, &$successCount) {
+            foreach ($validTransactions as $transaksi) {
+                if ($action === 'delete') {
+                    $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+                    $transaksi->delete();
+                    $successCount++;
+                } elseif ($action === 'exclude') {
+                    if (!$transaksi->exclude_calculation) {
+                        $transaksi->update(['exclude_calculation' => true]);
+                        $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+                        $accountingService->recordDanaTransitManual($transaksi);
+                        $successCount++;
+                    }
+                } elseif ($action === 'include') {
+                    if ($transaksi->exclude_calculation) {
+                        $transaksi->update(['exclude_calculation' => false]);
+                        $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+                        $accountingService->recordDanaTransitManual($transaksi);
+                        $successCount++;
+                    }
+                }
+            }
+        });
+
+        $actionText = '';
+        if ($action === 'delete') {
+            $actionText = 'dihapus';
+        } elseif ($action === 'exclude') {
+            $actionText = 'diabaikan dari perhitungan saldo';
+        } elseif ($action === 'include') {
+            $actionText = 'dimasukkan kembali ke perhitungan saldo';
+        }
+
+        $message = "Berhasil memproses {$successCount} transaksi untuk {$actionText}.";
+        if ($closedPeriodsCount > 0) {
+            $message .= " ({$closedPeriodsCount} transaksi dilewati karena berada di periode akuntansi yang ditutup).";
+        }
+
+        return back()->with('success', $message);
     }
 }

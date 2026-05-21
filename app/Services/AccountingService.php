@@ -207,6 +207,10 @@ class AccountingService
 
     public function recordDanaTransitManual($danaTransit)
     {
+        if ($danaTransit->exclude_calculation) {
+            return; // Skip journal entry for transactions excluded from calculation
+        }
+
         $kasId = $this->getAccountId('1.1.1');
         $opposingAccountId = $danaTransit->accounting_account_id;
 

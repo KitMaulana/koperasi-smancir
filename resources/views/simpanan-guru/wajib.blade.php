@@ -120,8 +120,11 @@
                         <input type="datetime-local" class="form-control" name="waktu_transaksi" value="{{ now()->format('Y-m-d\TH:i') }}" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
-                        <input type="text" class="form-control format-rupiah" data-target="realNominalSetor{{ $guru->id }}" required>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label mb-0" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-3 fw-bold btn-quick-nominal" data-amount="150000" data-input-target="rupiahNominalSetor{{ $guru->id }}" data-real-target="realNominalSetor{{ $guru->id }}" style="font-size: 13px; border-radius: 6px;">Rp 150.000</button>
+                        </div>
+                        <input type="text" id="rupiahNominalSetor{{ $guru->id }}" class="form-control format-rupiah" data-target="realNominalSetor{{ $guru->id }}" required>
                         <input type="hidden" name="jumlah" id="realNominalSetor{{ $guru->id }}" required>
                     </div>
                     <div class="d-flex justify-content-end mt-4">
@@ -307,8 +310,11 @@
                         <input type="datetime-local" class="form-control" name="waktu_transaksi" value="{{ now()->format('Y-m-d\TH:i') }}" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
-                        <input type="text" class="form-control format-rupiah" data-target="realNominalGlobal" required>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label mb-0" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-3 fw-bold btn-quick-nominal" data-amount="150000" data-input-target="rupiahNominalGlobal" data-real-target="realNominalGlobal" style="font-size: 13px; border-radius: 6px;">Rp 150.000</button>
+                        </div>
+                        <input type="text" id="rupiahNominalGlobal" class="form-control format-rupiah" data-target="realNominalGlobal" required>
                         <input type="hidden" name="jumlah" id="realNominalGlobal" required>
                     </div>
                     <div class="d-flex justify-content-end mt-4">
@@ -360,6 +366,26 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     initRupiahFormat();
+
+    // Handle Quick Nominal Button click
+    document.querySelectorAll('.btn-quick-nominal').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            const amount = this.getAttribute('data-amount');
+            const inputTargetId = this.getAttribute('data-input-target');
+            const realTargetId = this.getAttribute('data-real-target');
+            
+            const visibleInput = document.getElementById(inputTargetId);
+            const hiddenInput = document.getElementById(realTargetId);
+            
+            if (visibleInput) {
+                visibleInput.value = parseInt(amount, 10).toLocaleString('id-ID');
+            }
+            if (hiddenInput) {
+                hiddenInput.value = amount;
+            }
+        });
+    });
 
     // Handle Edit Button Click
     const modalEditS = new bootstrap.Modal(document.getElementById('modalEditSimpanan'));

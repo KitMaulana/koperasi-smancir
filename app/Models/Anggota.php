@@ -129,12 +129,14 @@ class Anggota extends Model
             return $value;
         }
 
-        $value = trim($value);
-        if (preg_match('/^[1-9]/', $value) && !str_starts_with($value, '62') && !str_starts_with($value, '+62')) {
-            return '0' . $value;
+        $clean = preg_replace('/[^0-9]/', '', $value);
+        if (str_starts_with($clean, '0')) {
+            return '62' . substr($clean, 1);
+        } elseif (str_starts_with($clean, '8')) {
+            return '62' . $clean;
         }
 
-        return $value;
+        return $clean;
     }
 
     public function setNoHpAttribute($value)
@@ -144,11 +146,13 @@ class Anggota extends Model
             return;
         }
 
-        $value = trim($value);
-        if (preg_match('/^[1-9]/', $value) && !str_starts_with($value, '62') && !str_starts_with($value, '+62')) {
-            $value = '0' . $value;
+        $clean = preg_replace('/[^0-9]/', '', $value);
+        if (str_starts_with($clean, '0')) {
+            $clean = '62' . substr($clean, 1);
+        } elseif (str_starts_with($clean, '8')) {
+            $clean = '62' . $clean;
         }
 
-        $this->attributes['no_hp'] = $value;
+        $this->attributes['no_hp'] = $clean;
     }
 }

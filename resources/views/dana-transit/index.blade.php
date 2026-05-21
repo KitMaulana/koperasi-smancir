@@ -10,17 +10,22 @@
             <form action="{{ route('dana-transit.index') }}" method="GET" class="d-flex me-2 align-items-center">
                 <input type="text" name="search" class="form-control w-auto me-2" placeholder="Cari keterangan..." value="{{ request('search') }}" style="border-radius: 8px;">
                 <select name="per_page" class="form-select w-auto me-2" onchange="this.form.submit()" style="border-radius: 8px;">
-                    @foreach([10, 50, 100, 1000] as $pp)
+                    @foreach([10, 100, 1000] as $pp)
                         <option value="{{ $pp }}" {{ $perPage == $pp ? 'selected' : '' }}>{{ $pp }} data</option>
                     @endforeach
                 </select>
-                <select name="filter" class="form-select w-auto" onchange="this.form.submit()" style="border-radius: 8px;">
+                <select name="filter" class="form-select w-auto me-2" onchange="this.form.submit()" style="border-radius: 8px;">
                     <option value="semua" {{ $filter == 'semua' ? 'selected' : '' }}>Semua Jenis</option>
                     <option value="masuk" {{ $filter == 'masuk' ? 'selected' : '' }}>Masuk</option>
                     <option value="keluar" {{ $filter == 'keluar' ? 'selected' : '' }}>Keluar</option>
                 </select>
+                <select name="status_hitung" class="form-select w-auto" onchange="this.form.submit()" style="border-radius: 8px;">
+                    <option value="semua" {{ $statusHitung == 'semua' ? 'selected' : '' }}>Semua Status</option>
+                    <option value="dihitung" {{ $statusHitung == 'dihitung' ? 'selected' : '' }}>Dihitung</option>
+                    <option value="diabaikan" {{ $statusHitung == 'diabaikan' ? 'selected' : '' }}>Diabaikan</option>
+                </select>
                 <button type="submit" class="btn btn-primary ms-1" style="border-radius: 8px;" title="Cari"><i class="fa fa-search"></i></button>
-                @if($filter !== 'semua' || request('search'))
+                @if($filter !== 'semua' || $statusHitung !== 'semua' || request('search'))
                     <a href="{{ route('dana-transit.index') }}" class="btn btn-light ms-1" style="border-radius: 8px;" title="Reset Filter & Pencarian"><i class="fa fa-times"></i></a>
                 @endif
             </form>
@@ -79,19 +84,21 @@
             <table class="table table-hover align-middle">
                 <thead class="table-light">
                     <tr>
-                        <th width="5%">NO</th>
-                        <th width="15%">WAKTU</th>
-                        <th width="10%">JENIS</th>
-                        <th width="15%">SUMBER</th>
-                        <th width="15%">NOMINAL</th>
-                        <th width="20%">KETERANGAN</th>
-                        <th width="15%">LAWAN AKUN</th>
-                        <th width="10%">AKSI</th>
+                        <th width="3%"><input type="checkbox" id="selectAll" class="form-check-input"></th>
+                        <th width="4%">NO</th>
+                        <th width="14%">WAKTU</th>
+                        <th width="8%">JENIS</th>
+                        <th width="13%">SUMBER</th>
+                        <th width="14%">NOMINAL</th>
+                        <th width="18%">KETERANGAN</th>
+                        <th width="14%">LAWAN AKUN</th>
+                        <th width="12%">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($transaksis as $index => $transaksi)
-                    <tr class="{{ $transaksi->jenis == 'masuk' ? 'table-success-light' : 'table-danger-light' }}">
+                    <tr class="{{ $transaksi->jenis == 'masuk' ? 'table-success-light' : 'table-danger-light' }}" @if($transaksi->exclude_calculation) style="opacity: 0.75;" @endif>
+                        <td><input type="checkbox" value="{{ $transaksi->id }}" class="form-check-input rowCheckbox"></td>
                         <td>{{ $transaksis->firstItem() + $index }}</td>
                         <td>
                             <div class="fw-bold" style="font-size: 13px;">{{ date('d/m/Y', strtotime($transaksi->waktu_transaksi)) }}</div>
@@ -108,13 +115,22 @@
                             <span class="badge bg-secondary text-capitalize">{{ $transaksi->sumber }}</span>
                         </td>
                         <td class="fw-bold text-{{ $transaksi->jenis == 'masuk' ? 'success' : 'danger' }}">
-                            Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                            @if($transaksi->exclude_calculation)
+                                <span class="text-decoration-line-through text-muted" style="opacity: 0.7;">
+                                    Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                                </span>
+                                <span class="badge bg-warning text-dark d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Tidak Dihitung</span>
+                            @else
+                                Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                            @endif
                         </td>
                         <td>
                             <span style="font-size: 13px;">{{ $transaksi->keterangan ?? '-' }}</span>
                         </td>
                         <td>
-                            @if($transaksi->account)
+                            @if($transaksi->exclude_calculation)
+                                <span class="badge bg-light text-muted border" style="font-size: 11px;">Tanpa Jurnal (Diabaikan)</span>
+                            @elseif($transaksi->account)
                                 <div class="fw-bold" style="font-size: 12px; color: var(--smancir-blue);">{{ $transaksi->account->code }}</div>
                                 <div class="text-muted" style="font-size: 11px;">{{ $transaksi->account->name }}</div>
                             @elseif($transaksi->sumber == 'manual')
@@ -125,6 +141,19 @@
                         </td>
                         <td>
                             <div class="d-flex gap-1">
+                                <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ $transaksi->exclude_calculation ? 'Hitung kembali transaksi ini dalam saldo?' : 'Abaikan transaksi ini dari perhitungan saldo?' }}')">
+                                    @csrf
+                                    @method('PATCH')
+                                    @if($transaksi->exclude_calculation)
+                                        <button type="submit" class="btn btn-outline-success btn-sm fw-bold px-2" title="Hitung Kembali Saldo">
+                                            <i class="fa-solid fa-calculator"></i>
+                                        </button>
+                                    @else
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm fw-bold px-2" title="Abaikan Perhitungan Saldo">
+                                            <i class="fa-solid fa-ban"></i>
+                                        </button>
+                                    @endif
+                                </form>
                                 <button type="button" class="btn btn-outline-warning btn-sm fw-bold px-2" title="Edit" data-bs-toggle="modal" data-bs-target="#modalEditTransit{{ $transaksi->id }}">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
@@ -186,6 +215,13 @@
                                                     </select>
                                                     <div class="form-text" style="font-size: 11px;">Pilih akun yang akan berpasangan dengan Kas Utama di Jurnal Umum.</div>
                                                 </div>
+                                                <div class="mb-3 form-check form-switch">
+                                                    <input class="form-check-input" type="checkbox" role="switch" name="exclude_calculation" id="exclude_calculation{{ $transaksi->id }}" value="1" {{ $transaksi->exclude_calculation ? 'checked' : '' }}>
+                                                    <label class="form-check-label fw-bold" for="exclude_calculation{{ $transaksi->id }}" style="font-size:14px;">Abaikan dari Perhitungan Saldo</label>
+                                                    <div class="form-text" style="font-size: 11px;">
+                                                        Centang ini untuk mengabaikan transaksi dari total saldo/laporan keuangan (uang fisiknya sudah tidak ada / transaksi penyesuaian khusus).
+                                                    </div>
+                                                </div>
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Keterangan</label>
                                                     <textarea name="keterangan" class="form-control" rows="3" required>{{ $transaksi->keterangan }}</textarea>
@@ -202,7 +238,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-4">Belum ada transaksi dana transit.</td>
+                        <td colspan="9" class="text-center py-4">Belum ada transaksi dana transit.</td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -267,6 +303,13 @@
                             Contoh: Untuk **Pengeluaran ATK**, pilih akun **Beban ATK**.
                         </div>
                     </div>
+                    <div class="mb-3 form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" name="exclude_calculation" id="exclude_calculation" value="1">
+                        <label class="form-check-label fw-bold" for="exclude_calculation" style="font-size:14px;">Abaikan dari Perhitungan Saldo</label>
+                        <div class="form-text" style="font-size: 11px;">
+                            Centang ini untuk mengabaikan transaksi dari total saldo/laporan keuangan (uang fisiknya sudah tidak ada / transaksi penyesuaian khusus).
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label" style="font-size:14px; font-weight:600;">Keterangan</label>
                         <textarea name="keterangan" class="form-control" rows="3" placeholder="Contoh: Dana awal sirkulasi / Pembelian ATK mendadak..." required></textarea>
@@ -279,6 +322,33 @@
         </form>
     </div>
 </div>
+
+<!-- Floating Bulk Action Bar -->
+<div id="bulkActionBar" class="card shadow border-0 position-fixed bottom-0 start-50 translate-middle-x mb-4 d-none" style="z-index: 1050; width: 90%; max-width: 600px; background-color: var(--smancir-blue); color: white; border-radius: 12px;">
+    <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+        <div>
+            <span class="fw-bold fs-5" id="selectedCount" style="color: #ffc107;">0</span> transaksi terpilih
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="submitBulkAction('exclude')" class="btn btn-warning btn-sm fw-bold">
+                <i class="fa-solid fa-ban me-1"></i> Abaikan
+            </button>
+            <button type="button" onclick="submitBulkAction('include')" class="btn btn-success btn-sm fw-bold">
+                <i class="fa-solid fa-calculator me-1"></i> Hitung
+            </button>
+            <button type="button" onclick="submitBulkAction('delete')" class="btn btn-danger btn-sm fw-bold">
+                <i class="fa-solid fa-trash me-1"></i> Hapus
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Hidden Bulk Action Form -->
+<form id="bulkActionForm" action="{{ route('dana-transit.bulk-action') }}" method="POST" class="d-none">
+    @csrf
+    <input type="hidden" name="bulk_action" id="bulkActionValue">
+    <div id="bulkActionIdsContainer"></div>
+</form>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -296,7 +366,74 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
+
+    // Bulk action check/uncheck logic
+    const selectAll = document.getElementById('selectAll');
+    const rowCheckboxes = document.querySelectorAll('.rowCheckbox');
+    const bulkActionBar = document.getElementById('bulkActionBar');
+    const selectedCount = document.getElementById('selectedCount');
+
+    function updateBulkActionBar() {
+        const checkedCount = document.querySelectorAll('.rowCheckbox:checked').length;
+        if (checkedCount > 0) {
+            selectedCount.textContent = checkedCount;
+            bulkActionBar.classList.remove('d-none');
+        } else {
+            bulkActionBar.classList.add('d-none');
+        }
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            rowCheckboxes.forEach(cb => {
+                cb.checked = this.checked;
+            });
+            updateBulkActionBar();
+        });
+    }
+
+    rowCheckboxes.forEach(cb => {
+        cb.addEventListener('change', function() {
+            if (!this.checked) {
+                selectAll.checked = false;
+            } else {
+                const allChecked = document.querySelectorAll('.rowCheckbox:checked').length === rowCheckboxes.length;
+                selectAll.checked = allChecked;
+            }
+            updateBulkActionBar();
+        });
+    });
 });
+
+function submitBulkAction(action) {
+    const selectedIds = Array.from(document.querySelectorAll('.rowCheckbox:checked')).map(cb => cb.value);
+    if (selectedIds.length === 0) return;
+
+    let confirmMsg = '';
+    if (action === 'delete') {
+        confirmMsg = 'Apakah Anda yakin ingin menghapus semua transaksi terpilih secara massal?\nJurnal transaksi yang bersangkutan juga akan dihapus bersih.';
+    } else if (action === 'exclude') {
+        confirmMsg = 'Abaikan semua transaksi terpilih dari perhitungan saldo dan laporan keuangan?';
+    } else if (action === 'include') {
+        confirmMsg = 'Hitung kembali semua transaksi terpilih dalam saldo dan laporan keuangan?';
+    }
+
+    if (!confirm(confirmMsg)) return;
+
+    document.getElementById('bulkActionValue').value = action;
+    const container = document.getElementById('bulkActionIdsContainer');
+    container.innerHTML = ''; // clear
+
+    selectedIds.forEach(id => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'ids[]';
+        input.value = id;
+        container.appendChild(input);
+    });
+
+    document.getElementById('bulkActionForm').submit();
+}
 </script>
 
 <style>

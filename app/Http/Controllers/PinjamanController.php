@@ -121,6 +121,14 @@ class PinjamanController extends Controller
             $accountingService = app(\App\Services\AccountingService::class);
             $accountingService->recordPinjamanTopup($pinjaman, $nominalTopupBaru, $sisaPokokLama);
 
+            // QUEUE WHATSAPP NOTIFICATION
+            $anggota = \App\Models\Anggota::find($request->anggota_id);
+            \App\Services\WhatsAppService::queue($anggota, 'Pinjaman', $pinjaman->id, [
+                'nama' => $anggota->nama_anggota,
+                'nominal' => 'Rp ' . number_format($totalPinjamanBaru, 0, ',', '.'),
+                'tanggal' => \Carbon\Carbon::parse($request->tanggal_pinjam)->translatedFormat('d F Y')
+            ]);
+
             return redirect()->route('pinjaman.index')->with('success',
                 'Top-Up pinjaman berhasil! Dana cair: Rp ' . number_format($nominalTopupBaru, 0, ',', '.') .
                 ', Rollover pokok lama: Rp ' . number_format($sisaPokokLama, 0, ',', '.') .
@@ -150,6 +158,14 @@ class PinjamanController extends Controller
 
         $accountingService = app(\App\Services\AccountingService::class);
         $accountingService->recordPinjaman($pinjaman);
+
+        // QUEUE WHATSAPP NOTIFICATION
+        $anggota = \App\Models\Anggota::find($request->anggota_id);
+        \App\Services\WhatsAppService::queue($anggota, 'Pinjaman', $pinjaman->id, [
+            'nama' => $anggota->nama_anggota,
+            'nominal' => 'Rp ' . number_format($pinjaman->jumlah_pinjam, 0, ',', '.'),
+            'tanggal' => \Carbon\Carbon::parse($request->tanggal_pinjam)->translatedFormat('d F Y')
+        ]);
 
         return redirect()->route('pinjaman.index')->with('success', 'Pengajuan pinjaman berhasil dan berjalan.');
     }
@@ -274,8 +290,23 @@ class PinjamanController extends Controller
 
         // Check if lunas
         $terbayarPokok = $pinjaman->angsurans()->sum('pokok_angsuran');
-        if ($pinjaman->jumlah_pinjam - $terbayarPokok <= 0) {
+        $sisaPokok = $pinjaman->jumlah_pinjam - $terbayarPokok;
+        if ($sisaPokok <= 0) {
             $pinjaman->update(['status' => 'lunas']);
+        }
+
+        // QUEUE WHATSAPP NOTIFICATION
+        $anggota = \App\Models\Anggota::find($pinjaman->anggota_id);
+        $angsuranKe = $pinjaman->angsurans()->count();
+        \App\Services\WhatsAppService::queue($anggota, 'Angsuran', $angsuran->id, [
+            'nama' => $anggota->nama_anggota,
+            'nominal' => 'Rp ' . number_format($jumlahB, 0, ',', '.'),
+            'angsuran_ke' => $angsuranKe,
+            'tanggal' => \Carbon\Carbon::parse($request->waktu_bayar)->translatedFormat('d F Y'),
+            'sisa_pinjaman' => 'Rp ' . number_format(max(0, $sisaPokok), 0, ',', '.')
+        ]);
+
+        if ($sisaPokok <= 0) {
             return back()->with('success', 'Angsuran berhasil dibayar dan Pinjaman Lunas!');
         }
 
