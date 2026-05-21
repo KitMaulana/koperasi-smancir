@@ -136,7 +136,7 @@ class DanaTransitController extends Controller
         return back()->with('success', 'Transaksi dana transit berhasil dihapus!');
     }
 
-    public function toggleCalculation($id)
+    public function toggleCalculation(Request $request, $id)
     {
         $transaksi = DanaTransit::findOrFail($id);
 
@@ -144,9 +144,17 @@ class DanaTransitController extends Controller
             return back()->with('error', 'Gagal mengubah status: Periode akuntansi tersebut sudah ditutup (Closed).');
         }
 
-        \DB::transaction(function () use ($transaksi) {
-            $isCurrentlyExcluded = ($transaksi->exclude_mode !== 'none');
-            $newExcludeMode = $isCurrentlyExcluded ? 'none' : 'all';
+        \DB::transaction(function () use ($transaksi, $request) {
+            if ($request->has('exclude_mode')) {
+                $newExcludeMode = $request->input('exclude_mode');
+                if (!in_array($newExcludeMode, ['none', 'dashboard', 'all'])) {
+                    $newExcludeMode = 'none';
+                }
+            } else {
+                $isCurrentlyExcluded = ($transaksi->exclude_mode !== 'none');
+                $newExcludeMode = $isCurrentlyExcluded ? 'none' : 'all';
+            }
+            
             $excludeCalculation = ($newExcludeMode === 'all') ? true : false;
 
             $transaksi->update([
@@ -159,8 +167,7 @@ class DanaTransitController extends Controller
             $accountingService->recordDanaTransitManual($transaksi);
         });
 
-        $status = ($transaksi->exclude_mode !== 'none') ? 'diabaikan dari' : 'dimasukkan kembali ke';
-        return back()->with('success', "Transaksi berhasil {$status} perhitungan saldo!");
+        return back()->with('success', "Status perhitungan transaksi berhasil diperbarui!");
     }
 
     public function bulkAction(Request $request)
@@ -168,7 +175,7 @@ class DanaTransitController extends Controller
         $request->validate([
             'ids' => 'required|array',
             'ids.*' => 'exists:dana_transits,id',
-            'bulk_action' => 'required|in:delete,exclude,include',
+            'bulk_action' => 'required|in:delete,exclude,include,none,dashboard,all',
         ]);
 
         $ids = $request->ids;
@@ -199,21 +206,21 @@ class DanaTransitController extends Controller
                     $accountingService->deleteJournal('DanaTransit', $transaksi->id);
                     $transaksi->delete();
                     $successCount++;
-                } elseif ($action === 'exclude') {
-                    if (!$transaksi->exclude_calculation) {
-                        $transaksi->update([
-                            'exclude_calculation' => true,
-                            'exclude_mode' => 'all'
-                        ]);
-                        $accountingService->deleteJournal('DanaTransit', $transaksi->id);
-                        $accountingService->recordDanaTransitManual($transaksi);
-                        $successCount++;
+                } else {
+                    $targetMode = null;
+                    if ($action === 'none' || $action === 'include') {
+                        $targetMode = 'none';
+                    } elseif ($action === 'dashboard') {
+                        $targetMode = 'dashboard';
+                    } elseif ($action === 'all' || $action === 'exclude') {
+                        $targetMode = 'all';
                     }
-                } elseif ($action === 'include') {
-                    if ($transaksi->exclude_calculation) {
+
+                    if ($targetMode && $transaksi->exclude_mode !== $targetMode) {
+                        $excludeCalculation = ($targetMode === 'all') ? true : false;
                         $transaksi->update([
-                            'exclude_calculation' => false,
-                            'exclude_mode' => 'none'
+                            'exclude_calculation' => $excludeCalculation,
+                            'exclude_mode' => $targetMode
                         ]);
                         $accountingService->deleteJournal('DanaTransit', $transaksi->id);
                         $accountingService->recordDanaTransitManual($transaksi);
@@ -226,9 +233,11 @@ class DanaTransitController extends Controller
         $actionText = '';
         if ($action === 'delete') {
             $actionText = 'dihapus';
-        } elseif ($action === 'exclude') {
-            $actionText = 'diabaikan dari perhitungan saldo';
-        } elseif ($action === 'include') {
+        } elseif ($action === 'exclude' || $action === 'all') {
+            $actionText = 'diabaikan dari dashboard & semua laporan keuangan';
+        } elseif ($action === 'dashboard') {
+            $actionText = 'diabaikan dari dashboard saja';
+        } elseif ($action === 'include' || $action === 'none') {
             $actionText = 'dimasukkan kembali ke perhitungan saldo';
         }
 

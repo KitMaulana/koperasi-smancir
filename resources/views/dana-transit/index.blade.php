@@ -147,19 +147,49 @@
                         </td>
                         <td>
                             <div class="d-flex gap-1">
-                                <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ ($transaksi->exclude_mode !== 'none') ? 'Hitung kembali transaksi ini dalam saldo?' : 'Abaikan transaksi ini dari dashboard & semua laporan keuangan?' }}')">
-                                    @csrf
-                                    @method('PATCH')
-                                    @if($transaksi->exclude_mode !== 'none')
-                                        <button type="submit" class="btn btn-outline-success btn-sm fw-bold px-2" title="Hitung Kembali Saldo">
-                                            <i class="fa-solid fa-calculator"></i>
-                                        </button>
-                                    @else
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm fw-bold px-2" title="Abaikan Semua Perhitungan">
-                                            <i class="fa-solid fa-ban"></i>
-                                        </button>
-                                    @endif
-                                </form>
+                                <div class="dropdown d-inline-block">
+                                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle fw-bold px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Ubah Status Perhitungan">
+                                        @if($transaksi->exclude_mode === 'none')
+                                            <i class="fa-solid fa-calculator text-success"></i>
+                                        @elseif($transaksi->exclude_mode === 'dashboard')
+                                            <i class="fa-solid fa-gauge-high text-warning"></i>
+                                        @else
+                                            <i class="fa-solid fa-ban text-danger"></i>
+                                        @endif
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li>
+                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="exclude_mode" value="none">
+                                                <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'none') active @endif" style="font-size: 13px;">
+                                                    <i class="fa-solid fa-calculator me-2 text-success"></i> Hitung di Dashboard & Laporan
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="exclude_mode" value="dashboard">
+                                                <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'dashboard') active @endif" style="font-size: 13px;">
+                                                    <i class="fa-solid fa-gauge-high me-2 text-warning"></i> Abaikan Dashboard Saja
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="exclude_mode" value="all">
+                                                <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'all') active @endif" style="font-size: 13px;">
+                                                    <i class="fa-solid fa-ban me-2 text-danger"></i> Abaikan Semua
+                                                </button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
                                 <button type="button" class="btn btn-outline-warning btn-sm fw-bold px-2" title="Edit" data-bs-toggle="modal" data-bs-target="#modalEditTransit{{ $transaksi->id }}">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
@@ -344,12 +374,28 @@
             <span class="fw-bold fs-5" id="selectedCount" style="color: #ffc107;">0</span> transaksi terpilih
         </div>
         <div class="d-flex gap-2">
-            <button type="button" onclick="submitBulkAction('exclude')" class="btn btn-warning btn-sm fw-bold">
-                <i class="fa-solid fa-ban me-1"></i> Abaikan
-            </button>
-            <button type="button" onclick="submitBulkAction('include')" class="btn btn-success btn-sm fw-bold">
-                <i class="fa-solid fa-calculator me-1"></i> Hitung
-            </button>
+            <div class="dropdown">
+                <button class="btn btn-warning btn-sm fw-bold dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fa-solid fa-arrows-spin me-1"></i> Ubah Status
+                </button>
+                <ul class="dropdown-menu">
+                    <li>
+                        <button type="button" onclick="submitBulkAction('none')" class="dropdown-item fw-bold" style="font-size: 13px;">
+                            <i class="fa-solid fa-calculator me-2 text-success"></i> Hitung di Dashboard & Laporan
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" onclick="submitBulkAction('dashboard')" class="dropdown-item fw-bold" style="font-size: 13px;">
+                            <i class="fa-solid fa-gauge-high me-2 text-warning"></i> Abaikan Dashboard Saja
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" onclick="submitBulkAction('all')" class="dropdown-item fw-bold" style="font-size: 13px;">
+                            <i class="fa-solid fa-ban me-2 text-danger"></i> Abaikan Semua
+                        </button>
+                    </li>
+                </ul>
+            </div>
             <button type="button" onclick="submitBulkAction('delete')" class="btn btn-danger btn-sm fw-bold">
                 <i class="fa-solid fa-trash me-1"></i> Hapus
             </button>
@@ -426,6 +472,12 @@ function submitBulkAction(action) {
     let confirmMsg = '';
     if (action === 'delete') {
         confirmMsg = 'Apakah Anda yakin ingin menghapus semua transaksi terpilih secara massal?\nJurnal transaksi yang bersangkutan juga akan dihapus bersih.';
+    } else if (action === 'none') {
+        confirmMsg = 'Hitung kembali semua transaksi terpilih dalam dashboard & semua laporan keuangan?';
+    } else if (action === 'dashboard') {
+        confirmMsg = 'Abaikan penjumlahan di dashboard saja untuk semua transaksi terpilih?';
+    } else if (action === 'all') {
+        confirmMsg = 'Abaikan semua transaksi terpilih dari dashboard & semua laporan keuangan?';
     } else if (action === 'exclude') {
         confirmMsg = 'Abaikan semua transaksi terpilih dari perhitungan saldo dan laporan keuangan?';
     } else if (action === 'include') {
