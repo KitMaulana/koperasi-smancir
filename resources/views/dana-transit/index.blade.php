@@ -21,8 +21,9 @@
                 </select>
                 <select name="status_hitung" class="form-select w-auto" onchange="this.form.submit()" style="border-radius: 8px;">
                     <option value="semua" {{ $statusHitung == 'semua' ? 'selected' : '' }}>Semua Status</option>
-                    <option value="dihitung" {{ $statusHitung == 'dihitung' ? 'selected' : '' }}>Dihitung</option>
-                    <option value="diabaikan" {{ $statusHitung == 'diabaikan' ? 'selected' : '' }}>Diabaikan</option>
+                    <option value="none" {{ ($statusHitung == 'none' || $statusHitung == 'dihitung') ? 'selected' : '' }}>Hitung Semua</option>
+                    <option value="dashboard" {{ $statusHitung == 'dashboard' ? 'selected' : '' }}>Abaikan di Dashboard Saja</option>
+                    <option value="all" {{ ($statusHitung == 'all' || $statusHitung == 'diabaikan') ? 'selected' : '' }}>Abaikan Semua (Dashboard & Laporan)</option>
                 </select>
                 <button type="submit" class="btn btn-primary ms-1" style="border-radius: 8px;" title="Cari"><i class="fa fa-search"></i></button>
                 @if($filter !== 'semua' || $statusHitung !== 'semua' || request('search'))
@@ -97,7 +98,7 @@
                 </thead>
                 <tbody>
                     @forelse($transaksis as $index => $transaksi)
-                    <tr class="{{ $transaksi->jenis == 'masuk' ? 'table-success-light' : 'table-danger-light' }}" @if($transaksi->exclude_calculation) style="opacity: 0.75;" @endif>
+                    <tr class="{{ $transaksi->jenis == 'masuk' ? 'table-success-light' : 'table-danger-light' }}" @if($transaksi->exclude_mode === 'all') style="opacity: 0.75;" @endif>
                         <td><input type="checkbox" value="{{ $transaksi->id }}" class="form-check-input rowCheckbox"></td>
                         <td>{{ $transaksis->firstItem() + $index }}</td>
                         <td>
@@ -115,11 +116,16 @@
                             <span class="badge bg-secondary text-capitalize">{{ $transaksi->sumber }}</span>
                         </td>
                         <td class="fw-bold text-{{ $transaksi->jenis == 'masuk' ? 'success' : 'danger' }}">
-                            @if($transaksi->exclude_calculation)
+                            @if($transaksi->exclude_mode === 'all')
                                 <span class="text-decoration-line-through text-muted" style="opacity: 0.7;">
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
-                                <span class="badge bg-warning text-dark d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Tidak Dihitung</span>
+                                <span class="badge bg-danger text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Abaikan Semua</span>
+                            @elseif($transaksi->exclude_mode === 'dashboard')
+                                <span>
+                                    Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                                </span>
+                                <span class="badge bg-warning text-dark d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Abaikan Dashboard Saja</span>
                             @else
                                 Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                             @endif
@@ -128,8 +134,8 @@
                             <span style="font-size: 13px;">{{ $transaksi->keterangan ?? '-' }}</span>
                         </td>
                         <td>
-                            @if($transaksi->exclude_calculation)
-                                <span class="badge bg-light text-muted border" style="font-size: 11px;">Tanpa Jurnal (Diabaikan)</span>
+                            @if($transaksi->exclude_mode === 'all')
+                                <span class="badge bg-light text-muted border" style="font-size: 11px;">Tanpa Jurnal (Diabaikan Semua)</span>
                             @elseif($transaksi->account)
                                 <div class="fw-bold" style="font-size: 12px; color: var(--smancir-blue);">{{ $transaksi->account->code }}</div>
                                 <div class="text-muted" style="font-size: 11px;">{{ $transaksi->account->name }}</div>
@@ -141,15 +147,15 @@
                         </td>
                         <td>
                             <div class="d-flex gap-1">
-                                <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ $transaksi->exclude_calculation ? 'Hitung kembali transaksi ini dalam saldo?' : 'Abaikan transaksi ini dari perhitungan saldo?' }}')">
+                                <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ ($transaksi->exclude_mode !== 'none') ? 'Hitung kembali transaksi ini dalam saldo?' : 'Abaikan transaksi ini dari dashboard & semua laporan keuangan?' }}')">
                                     @csrf
                                     @method('PATCH')
-                                    @if($transaksi->exclude_calculation)
+                                    @if($transaksi->exclude_mode !== 'none')
                                         <button type="submit" class="btn btn-outline-success btn-sm fw-bold px-2" title="Hitung Kembali Saldo">
                                             <i class="fa-solid fa-calculator"></i>
                                         </button>
                                     @else
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm fw-bold px-2" title="Abaikan Perhitungan Saldo">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm fw-bold px-2" title="Abaikan Semua Perhitungan">
                                             <i class="fa-solid fa-ban"></i>
                                         </button>
                                     @endif
@@ -215,11 +221,15 @@
                                                     </select>
                                                     <div class="form-text" style="font-size: 11px;">Pilih akun yang akan berpasangan dengan Kas Utama di Jurnal Umum.</div>
                                                 </div>
-                                                <div class="mb-3 form-check form-switch">
-                                                    <input class="form-check-input" type="checkbox" role="switch" name="exclude_calculation" id="exclude_calculation{{ $transaksi->id }}" value="1" {{ $transaksi->exclude_calculation ? 'checked' : '' }}>
-                                                    <label class="form-check-label fw-bold" for="exclude_calculation{{ $transaksi->id }}" style="font-size:14px;">Abaikan dari Perhitungan Saldo</label>
+                                                <div class="mb-3">
+                                                    <label class="form-label fw-bold" style="font-size:14px;">Status Perhitungan & Penjumlahan</label>
+                                                    <select name="exclude_mode" id="exclude_mode{{ $transaksi->id }}" class="form-select" required>
+                                                        <option value="none" {{ $transaksi->exclude_mode === 'none' ? 'selected' : '' }}>Hitung di Dashboard & Laporan Keuangan</option>
+                                                        <option value="dashboard" {{ $transaksi->exclude_mode === 'dashboard' ? 'selected' : '' }}>Abaikan Penjumlahan di Dashboard Saja</option>
+                                                        <option value="all" {{ $transaksi->exclude_mode === 'all' ? 'selected' : '' }}>Abaikan di Dashboard & Semua Laporan Keuangan</option>
+                                                    </select>
                                                     <div class="form-text" style="font-size: 11px;">
-                                                        Centang ini untuk mengabaikan transaksi dari total saldo/laporan keuangan (uang fisiknya sudah tidak ada / transaksi penyesuaian khusus).
+                                                        Tentukan apakah transaksi ini harus dijumlahkan pada dashboard atau seluruh laporan keuangan.
                                                     </div>
                                                 </div>
                                                 <div class="mb-3">
@@ -303,11 +313,15 @@
                             Contoh: Untuk **Pengeluaran ATK**, pilih akun **Beban ATK**.
                         </div>
                     </div>
-                    <div class="mb-3 form-check form-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" name="exclude_calculation" id="exclude_calculation" value="1">
-                        <label class="form-check-label fw-bold" for="exclude_calculation" style="font-size:14px;">Abaikan dari Perhitungan Saldo</label>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" style="font-size:14px;">Status Perhitungan & Penjumlahan</label>
+                        <select name="exclude_mode" id="exclude_mode" class="form-select" required>
+                            <option value="none" selected>Hitung di Dashboard & Laporan Keuangan</option>
+                            <option value="dashboard">Abaikan Penjumlahan di Dashboard Saja</option>
+                            <option value="all">Abaikan di Dashboard & Semua Laporan Keuangan</option>
+                        </select>
                         <div class="form-text" style="font-size: 11px;">
-                            Centang ini untuk mengabaikan transaksi dari total saldo/laporan keuangan (uang fisiknya sudah tidak ada / transaksi penyesuaian khusus).
+                            Tentukan apakah transaksi ini harus dijumlahkan pada dashboard atau seluruh laporan keuangan.
                         </div>
                     </div>
                     <div class="mb-3">

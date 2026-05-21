@@ -207,7 +207,7 @@ class AccountingService
 
     public function recordDanaTransitManual($danaTransit)
     {
-        if ($danaTransit->exclude_calculation) {
+        if ($danaTransit->exclude_mode === 'all' || $danaTransit->exclude_calculation) {
             return; // Skip journal entry for transactions excluded from calculation
         }
 

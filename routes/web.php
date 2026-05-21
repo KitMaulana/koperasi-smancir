@@ -119,8 +119,14 @@ Route::middleware('auth')->group(function () {
         $totalAntrianPinjaman = \App\Models\AntrianPinjaman::where('status', 'menunggu')->count();
         $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
 
-        $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')->where('exclude_calculation', false)->sum('jumlah');
-        $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')->where('exclude_calculation', false)->sum('jumlah');
+        $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')
+            ->whereNotIn('exclude_mode', ['dashboard', 'all'])
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
+        $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')
+            ->whereNotIn('exclude_mode', ['dashboard', 'all'])
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
         $saldoTransit = $transitMasuk - $transitKeluar;
 
         $kopmartDebit = \App\Models\KopmartTransaction::sum('debit');

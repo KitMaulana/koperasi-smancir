@@ -27,6 +27,7 @@ class DanaTransit extends Model
         'accounting_account_id',
         'waktu_transaksi',
         'exclude_calculation',
+        'exclude_mode',
     ];
 
     protected $casts = [
