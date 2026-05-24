@@ -50,9 +50,13 @@ class BackupController extends Controller
             $dbSize = File::exists($this->sqlitePath()) ? File::size($this->sqlitePath()) : 0;
         } else {
             // For MySQL, estimate size from information_schema
-            $dbName = Config::get('database.connections.mysql.database');
-            $result = DB::select("SELECT SUM(data_length + index_length) AS size FROM information_schema.TABLES WHERE table_schema = ?", [$dbName]);
-            $dbSize = $result[0]->size ?? 0;
+            try {
+                $dbName = Config::get('database.connections.mysql.database');
+                $result = DB::select("SELECT SUM(data_length + index_length) AS size FROM information_schema.TABLES WHERE table_schema = ?", [$dbName]);
+                $dbSize = $result[0]->size ?? 0;
+            } catch (\Exception $e) {
+                $dbSize = 0;
+            }
         }
 
         return view('backup.index', compact('backups', 'dbSize', 'driver'));
@@ -98,6 +102,24 @@ class BackupController extends Controller
     }
 
     /**
+     * Check if exec function is enabled and not disabled in php.ini
+     */
+    protected function isExecEnabled()
+    {
+        if (!function_exists('exec')) {
+            return false;
+        }
+
+        try {
+            $disabled = explode(',', ini_get('disable_functions'));
+            $disabled = array_map('trim', $disabled);
+            return !in_array('exec', $disabled);
+        } catch (\Exception $e) {
+            return false;
+        }
+    }
+
+    /**
      * Backup MySQL database (mysqldump via PHP)
      */
     protected function backupMysql($timestamp, $labelSlug)
@@ -111,25 +133,27 @@ class BackupController extends Controller
         $username = Config::get('database.connections.mysql.username');
         $password = Config::get('database.connections.mysql.password');
 
-        // Try mysqldump first
-        $mysqldumpPath = $this->findMysqldump();
+        if ($this->isExecEnabled()) {
+            // Try mysqldump first
+            $mysqldumpPath = $this->findMysqldump();
 
-        if ($mysqldumpPath) {
-            $command = sprintf(
-                '%s --host=%s --port=%s --user=%s --password=%s --single-transaction --routines --triggers %s > %s 2>&1',
-                escapeshellarg($mysqldumpPath),
-                escapeshellarg($host),
-                escapeshellarg($port),
-                escapeshellarg($username),
-                escapeshellarg($password),
-                escapeshellarg($database),
-                escapeshellarg($destination)
-            );
+            if ($mysqldumpPath) {
+                $command = sprintf(
+                    '%s --host=%s --port=%s --user=%s --password=%s --single-transaction --routines --triggers %s > %s 2>&1',
+                    escapeshellarg($mysqldumpPath),
+                    escapeshellarg($host),
+                    escapeshellarg($port),
+                    escapeshellarg($username),
+                    escapeshellarg($password),
+                    escapeshellarg($database),
+                    escapeshellarg($destination)
+                );
 
-            exec($command, $output, $returnCode);
+                exec($command, $output, $returnCode);
 
-            if ($returnCode === 0 && File::exists($destination) && File::size($destination) > 0) {
-                return response()->download($destination, $filename);
+                if ($returnCode === 0 && File::exists($destination) && File::size($destination) > 0) {
+                    return response()->download($destination, $filename);
+                }
             }
         }
 
@@ -144,7 +168,6 @@ class BackupController extends Controller
     {
         $tables = DB::select('SHOW TABLES');
         $dbName = Config::get('database.connections.mysql.database');
-        $key = "Tables_in_{$dbName}";
 
         $sql = "-- Backup Database: {$dbName}\n";
         $sql .= "-- Tanggal: " . Carbon::now()->format('Y-m-d H:i:s') . "\n";
@@ -152,7 +175,8 @@ class BackupController extends Controller
         $sql .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
 
         foreach ($tables as $table) {
-            $tableName = $table->$key;
+            $tableArray = (array) $table;
+            $tableName = reset($tableArray); // Safe dynamic table name parsing
 
             // Skip Laravel internal tables that shouldn't be restored blindly
             if (in_array($tableName, ['migrations'])) {
@@ -162,7 +186,19 @@ class BackupController extends Controller
             // Get CREATE TABLE statement
             $createTable = DB::select("SHOW CREATE TABLE `{$tableName}`");
             $sql .= "DROP TABLE IF EXISTS `{$tableName}`;\n";
-            $sql .= $createTable[0]->{'Create Table'} . ";\n\n";
+            
+            $createTableArray = (array) $createTable[0];
+            $createTableSql = $createTableArray['Create Table'] ?? $createTableArray['create table'] ?? '';
+            if (empty($createTableSql)) {
+                foreach ($createTableArray as $k => $v) {
+                    if (strtolower($k) === 'create table') {
+                        $createTableSql = $v;
+                        break;
+                    }
+                }
+            }
+
+            $sql .= $createTableSql . ";\n\n";
 
             // Get all rows
             $rows = DB::select("SELECT * FROM `{$tableName}`");
@@ -205,6 +241,10 @@ class BackupController extends Controller
      */
     protected function findMysqldump()
     {
+        if (!$this->isExecEnabled()) {
+            return null;
+        }
+
         $paths = [
             'mysqldump', // System PATH
             '/usr/bin/mysqldump',
