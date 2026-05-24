@@ -17,7 +17,7 @@ return new class extends Migration
             $table->decimal('jumlah_bayar', 15, 2);
             $table->decimal('bunga_jasa', 15, 2);
             $table->decimal('pokok_angsuran', 15, 2);
-            $table->date('waktu_bayar')->nullable();
+            $table->dateTime('waktu_bayar')->nullable();
             $table->timestamps();
         });
     }
