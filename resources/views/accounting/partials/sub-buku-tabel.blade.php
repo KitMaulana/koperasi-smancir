@@ -25,19 +25,23 @@
         </thead>
         <tbody style="font-size: 13px;">
             @php
+                $runningBalance = 0;
                 $runningDebit = 0;
                 $runningCredit = 0;
             @endphp
 
             @forelse($entries as $entry)
                 @php
-                    $runningDebit += $entry['debit'];
-                    $runningDebit -= $entry['credit'];
+                    $runningBalance += $entry['debit'] - $entry['credit'];
 
-                    if ($runningDebit < 0) {
-                        $runningCredit = abs($runningDebit);
+                    if ($runningBalance < 0) {
+                        $runningCredit = abs($runningBalance);
                         $runningDebit = 0;
+                    } elseif ($runningBalance > 0) {
+                        $runningDebit = $runningBalance;
+                        $runningCredit = 0;
                     } else {
+                        $runningDebit = 0;
                         $runningCredit = 0;
                     }
                 @endphp

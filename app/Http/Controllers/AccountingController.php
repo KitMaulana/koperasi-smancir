@@ -987,6 +987,17 @@ class AccountingController extends Controller
                     $pinjamanQuery->whereDate('tanggal_pinjam', '<=', $request->end_date);
                 }
                 foreach ($pinjamanQuery->orderBy('tanggal_pinjam', 'asc')->get() as $p) {
+                    if ($p->isTopup() && $p->sisa_pokok_lama > 0) {
+                        $angsuranPokokArr[] = [
+                            'tanggal' => $p->tanggal_pinjam,
+                            'sort_id' => 99000 + $p->id,
+                            'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
+                            'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
+                            'debit' => $p->sisa_pokok_lama,
+                            'credit' => 0,
+                        ];
+                    }
+
                     $angsuranPokokArr[] = [
                         'tanggal' => $p->tanggal_pinjam,
                         'sort_id' => 100000 + $p->id,
