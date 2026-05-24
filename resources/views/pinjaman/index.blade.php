@@ -847,7 +847,6 @@ function hitungPecahanGlobal() {
 }
 
 function hitungManualJasaGlobal(isTopup) {
-    const nominal = parseInt(document.getElementById('realNominalAngsuranGlobal').value) || 0;
     let totalJasa = 0;
     
     if(isTopup) {
@@ -858,10 +857,17 @@ function hitungManualJasaGlobal(isTopup) {
         totalJasa = parseInt(document.getElementById('realBungaJasaGlobal').value) || 0;
     }
     
-    let pokok = nominal - totalJasa;
-    if(pokok < 0) pokok = 0;
+    const pokok = parseInt(document.getElementById('realPokokAngsuranGlobal').value) || 0;
+    const nominal = totalJasa + pokok;
     
-    setManualRp('tampilPokokGlobal', 'realPokokAngsuranGlobal', pokok);
+    const elRealNominal = document.getElementById('realNominalAngsuranGlobal');
+    if (elRealNominal) elRealNominal.value = nominal;
+    
+    const visibleInput = document.getElementById('inputNominalAngsuranGlobal');
+    if (visibleInput) {
+        visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
+    }
+    
     const elTotalJasa = document.getElementById('realBungaJasaGlobal');
     if(elTotalJasa) elTotalJasa.value = totalJasa;
 }
@@ -871,17 +877,25 @@ function hitungManualPokokGlobal() {
     const selected = selectEl.options[selectEl.selectedIndex];
     const isTopup = selected ? (parseInt(selected.getAttribute('data-istopup')) || 0) : 0;
 
-    const nominal = parseInt(document.getElementById('realNominalAngsuranGlobal').value) || 0;
     const pokok = parseInt(document.getElementById('realPokokAngsuranGlobal').value) || 0;
-    let jasa = nominal - pokok;
-    if(jasa < 0) jasa = 0;
     
+    let totalJasa = 0;
     if(isTopup) {
-        setManualRp('tampilJasaBaruGlobal', 'realJasaBaruGlobal', jasa);
+        const jBaru = parseInt(document.getElementById('realJasaBaruGlobal').value) || 0;
         const jLama = parseInt(document.getElementById('realJasaLamaGlobal').value) || 0;
-        document.getElementById('realBungaJasaGlobal').value = jasa + jLama;
+        totalJasa = jBaru + jLama;
     } else {
-        setManualRp('tampilJasaGlobal', 'realBungaJasaGlobal', jasa);
+        totalJasa = parseInt(document.getElementById('realBungaJasaGlobal').value) || 0;
+    }
+    
+    const nominal = totalJasa + pokok;
+    
+    const elRealNominal = document.getElementById('realNominalAngsuranGlobal');
+    if (elRealNominal) elRealNominal.value = nominal;
+    
+    const visibleInput = document.getElementById('inputNominalAngsuranGlobal');
+    if (visibleInput) {
+        visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
     }
 }
 
@@ -1026,17 +1040,16 @@ function hitungEditPecahan() {
 }
 
 function syncEditManual(type) {
-    const nominal = parseInt(document.getElementById('realEditAngsuranJumlah').value) || 0;
-    if(type === 'jasa') {
-        const jasa = parseInt(document.getElementById('realEditBungaJasa').value) || 0;
-        let pokok = nominal - jasa;
-        if(pokok < 0) pokok = 0;
-        setManualRp('editTampilPokok', 'realEditPokokAngsuran', pokok);
-    } else {
-        const pokok = parseInt(document.getElementById('realEditPokokAngsuran').value) || 0;
-        let jasa = nominal - pokok;
-        if(jasa < 0) jasa = 0;
-        setManualRp('editTampilJasa', 'realEditBungaJasa', jasa);
+    const jasa = parseInt(document.getElementById('realEditBungaJasa').value) || 0;
+    const pokok = parseInt(document.getElementById('realEditPokokAngsuran').value) || 0;
+    const nominal = jasa + pokok;
+    
+    const elRealNominal = document.getElementById('realEditAngsuranJumlah');
+    if (elRealNominal) elRealNominal.value = nominal;
+    
+    const visibleInput = document.getElementById('editAngsuranTampilJumlah');
+    if (visibleInput) {
+        visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
     }
 }
 
@@ -1079,7 +1092,6 @@ function setManualRp(displayId, realId, val) {
 }
 
 function hitungManualJasa(id, isTopup) {
-    const nominal = parseInt(document.getElementById('realNominalAngsuran' + id).value) || 0;
     let totalJasa = 0;
     
     if(isTopup) {
@@ -1090,27 +1102,41 @@ function hitungManualJasa(id, isTopup) {
         totalJasa = parseInt(document.getElementById('realBungaJasa' + id).value) || 0;
     }
     
-    let pokok = nominal - totalJasa;
-    if(pokok < 0) pokok = 0;
+    const pokok = parseInt(document.getElementById('realPokokAngsuran' + id).value) || 0;
+    const nominal = totalJasa + pokok;
     
-    setManualRp('tampilPokok' + id, 'realPokokAngsuran' + id, pokok);
+    const elRealNominal = document.getElementById('realNominalAngsuran' + id);
+    if (elRealNominal) elRealNominal.value = nominal;
+    
+    const visibleInput = document.querySelector(`input[data-target="realNominalAngsuran${id}"]`);
+    if (visibleInput) {
+        visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
+    }
+    
     const elTotalJasa = document.getElementById('realBungaJasa' + id);
     if(elTotalJasa) elTotalJasa.value = totalJasa;
 }
 
 function hitungManualPokok(id, isTopup) {
-    const nominal = parseInt(document.getElementById('realNominalAngsuran' + id).value) || 0;
     const pokok = parseInt(document.getElementById('realPokokAngsuran' + id).value) || 0;
-    let jasa = nominal - pokok;
-    if(jasa < 0) jasa = 0;
+    let totalJasa = 0;
     
     if(isTopup) {
-        // Jika topup, kurangi dari Jasa Baru dulu
-        setManualRp('tampilJasaBaru' + id, 'realJasaBaru' + id, jasa);
+        const jBaru = parseInt(document.getElementById('realJasaBaru' + id).value) || 0;
         const jLama = parseInt(document.getElementById('realJasaLama' + id).value) || 0;
-        document.getElementById('realBungaJasa' + id).value = jasa + jLama;
+        totalJasa = jBaru + jLama;
     } else {
-        setManualRp('tampilJasa' + id, 'realBungaJasa' + id, jasa);
+        totalJasa = parseInt(document.getElementById('realBungaJasa' + id).value) || 0;
+    }
+    
+    const nominal = totalJasa + pokok;
+    
+    const elRealNominal = document.getElementById('realNominalAngsuran' + id);
+    if (elRealNominal) elRealNominal.value = nominal;
+    
+    const visibleInput = document.querySelector(`input[data-target="realNominalAngsuran${id}"]`);
+    if (visibleInput) {
+        visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
     }
 }
 

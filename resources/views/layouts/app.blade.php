@@ -567,6 +567,31 @@
             document.getElementById('sidebar').classList.remove('active'); // Pada mobile, menghapus .active akan menyembunyikan sidebar
         });
     </script>
+    <script>
+        document.addEventListener('submit', function(e) {
+            const form = e.target;
+            if (form.method.toLowerCase() === 'get' || form.target === '_blank' || form.classList.contains('no-disable')) {
+                return;
+            }
+            
+            // Mencegah pengiriman ganda pada form yang sama jika sedang dalam proses submit
+            if (form.dataset.submitting === 'true') {
+                e.preventDefault();
+                return;
+            }
+            form.dataset.submitting = 'true';
+
+            const submitButtons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+            submitButtons.forEach(button => {
+                button.disabled = true;
+                if (button.tagName === 'BUTTON') {
+                    const originalHtml = button.innerHTML;
+                    button.dataset.originalHtml = originalHtml;
+                    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Mohon tunggu...';
+                }
+            });
+        });
+    </script>
     @stack('scripts')
 </body>
 </html>

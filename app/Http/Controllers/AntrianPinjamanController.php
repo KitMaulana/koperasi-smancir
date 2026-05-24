@@ -47,6 +47,12 @@ class AntrianPinjamanController extends Controller
             'keterangan' => 'nullable|string|max:500',
         ]);
 
+        // Lock: prevent double submissions for the same member within 3 seconds
+        $lockKey = 'lock_antrian_' . $request->anggota_id;
+        if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, 3)) {
+            return back()->with('error', 'Gagal: Transaksi sedang diproses. Mohon tunggu 3 detik untuk menginput data baru pada nama yang sama.');
+        }
+
         AntrianPinjaman::create([
             'anggota_id' => $request->anggota_id,
             'nominal' => $request->nominal,

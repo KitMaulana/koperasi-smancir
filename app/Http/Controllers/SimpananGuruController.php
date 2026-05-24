@@ -93,6 +93,12 @@ class SimpananGuruController extends Controller
             'waktu_transaksi' => 'required|date'
         ]);
 
+        // Lock: prevent double submissions for the same member within 3 seconds
+        $lockKey = 'lock_simpanan_guru_' . $request->anggota_id;
+        if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, 3)) {
+            return back()->with('error', 'Gagal: Transaksi sedang diproses. Mohon tunggu 3 detik untuk menginput data baru pada nama yang sama.');
+        }
+
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
             return back()->with('error', 'Transaksi gagal: Periode akuntansi tersebut sudah ditutup (Closed).');
         }

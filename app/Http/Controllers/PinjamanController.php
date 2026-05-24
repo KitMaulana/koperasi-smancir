@@ -72,6 +72,12 @@ class PinjamanController extends Controller
             'tanggal_pinjam' => 'required|date',
         ]);
 
+        // Lock: prevent double submissions for the same member within 3 seconds
+        $lockKey = 'lock_pinjaman_' . $request->anggota_id;
+        if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, 3)) {
+            return back()->with('error', 'Gagal: Transaksi sedang diproses. Mohon tunggu 3 detik untuk menginput data baru pada nama yang sama.');
+        }
+
         if (\App\Models\AccountingPeriod::isClosed(now())) {
             return back()->with('error', 'Pencairan gagal: Periode akuntansi saat ini sudah ditutup (Closed).');
         }
@@ -228,6 +234,12 @@ class PinjamanController extends Controller
         }
 
         $pinjaman = Pinjaman::findOrFail($request->pinjaman_id);
+
+        // Lock: prevent double submissions for the same member within 3 seconds
+        $lockKey = 'lock_angsuran_' . $pinjaman->anggota_id;
+        if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, 3)) {
+            return back()->with('error', 'Gagal: Transaksi sedang diproses. Mohon tunggu 3 detik untuk menginput data baru pada nama yang sama.');
+        }
         $jumlahB = $request->jumlah_bayar;
 
         // === Hitung Jasa Berlapis (Default) ===
