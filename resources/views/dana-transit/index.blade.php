@@ -23,6 +23,7 @@
                     <option value="semua" {{ $statusHitung == 'semua' ? 'selected' : '' }}>Semua Status</option>
                     <option value="none" {{ ($statusHitung == 'none' || $statusHitung == 'dihitung') ? 'selected' : '' }}>Hitung Semua</option>
                     <option value="dashboard" {{ $statusHitung == 'dashboard' ? 'selected' : '' }}>Abaikan di Dashboard Saja</option>
+                    <option value="journal" {{ $statusHitung == 'journal' ? 'selected' : '' }}>Dashboard Saja (Tanpa Jurnal)</option>
                     <option value="all" {{ ($statusHitung == 'all' || $statusHitung == 'diabaikan') ? 'selected' : '' }}>Abaikan Semua (Dashboard & Laporan)</option>
                 </select>
                 <button type="submit" class="btn btn-primary ms-1" style="border-radius: 8px;" title="Cari"><i class="fa fa-search"></i></button>
@@ -126,6 +127,11 @@
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
                                 <span class="badge bg-warning text-dark d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Abaikan Dashboard Saja</span>
+                            @elseif($transaksi->exclude_mode === 'journal')
+                                <span>
+                                    Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                                </span>
+                                <span class="badge bg-info text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Dashboard Saja (Tanpa Jurnal)</span>
                             @else
                                 Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                             @endif
@@ -136,6 +142,8 @@
                         <td>
                             @if($transaksi->exclude_mode === 'all')
                                 <span class="badge bg-light text-muted border" style="font-size: 11px;">Tanpa Jurnal (Diabaikan Semua)</span>
+                            @elseif($transaksi->exclude_mode === 'journal')
+                                <span class="badge bg-light text-info border" style="font-size: 11px;">Tanpa Jurnal (Dashboard Saja)</span>
                             @elseif($transaksi->account)
                                 <div class="fw-bold" style="font-size: 12px; color: var(--smancir-blue);">{{ $transaksi->account->code }}</div>
                                 <div class="text-muted" style="font-size: 11px;">{{ $transaksi->account->name }}</div>
@@ -153,6 +161,8 @@
                                             <i class="fa-solid fa-calculator text-success"></i>
                                         @elseif($transaksi->exclude_mode === 'dashboard')
                                             <i class="fa-solid fa-gauge-high text-warning"></i>
+                                        @elseif($transaksi->exclude_mode === 'journal')
+                                            <i class="fa-solid fa-chart-line text-info"></i>
                                         @else
                                             <i class="fa-solid fa-ban text-danger"></i>
                                         @endif
@@ -175,6 +185,16 @@
                                                 <input type="hidden" name="exclude_mode" value="dashboard">
                                                 <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'dashboard') active @endif" style="font-size: 13px;">
                                                     <i class="fa-solid fa-gauge-high me-2 text-warning"></i> Abaikan Dashboard Saja
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="exclude_mode" value="journal">
+                                                <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'journal') active @endif" style="font-size: 13px;">
+                                                    <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard Saja (Tanpa Jurnal)
                                                 </button>
                                             </form>
                                         </li>
@@ -256,6 +276,7 @@
                                                     <select name="exclude_mode" id="exclude_mode{{ $transaksi->id }}" class="form-select" required>
                                                         <option value="none" {{ $transaksi->exclude_mode === 'none' ? 'selected' : '' }}>Hitung di Dashboard & Laporan Keuangan</option>
                                                         <option value="dashboard" {{ $transaksi->exclude_mode === 'dashboard' ? 'selected' : '' }}>Abaikan Penjumlahan di Dashboard Saja</option>
+                                                        <option value="journal" {{ $transaksi->exclude_mode === 'journal' ? 'selected' : '' }}>Muncul di Dashboard Saja (Tanpa Jurnal)</option>
                                                         <option value="all" {{ $transaksi->exclude_mode === 'all' ? 'selected' : '' }}>Abaikan di Dashboard & Semua Laporan Keuangan</option>
                                                     </select>
                                                     <div class="form-text" style="font-size: 11px;">
@@ -348,6 +369,7 @@
                         <select name="exclude_mode" id="exclude_mode" class="form-select" required>
                             <option value="none" selected>Hitung di Dashboard & Laporan Keuangan</option>
                             <option value="dashboard">Abaikan Penjumlahan di Dashboard Saja</option>
+                            <option value="journal">Muncul di Dashboard Saja (Tanpa Jurnal)</option>
                             <option value="all">Abaikan di Dashboard & Semua Laporan Keuangan</option>
                         </select>
                         <div class="form-text" style="font-size: 11px;">
@@ -387,6 +409,11 @@
                     <li>
                         <button type="button" onclick="submitBulkAction('dashboard')" class="dropdown-item fw-bold" style="font-size: 13px;">
                             <i class="fa-solid fa-gauge-high me-2 text-warning"></i> Abaikan Dashboard Saja
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" onclick="submitBulkAction('journal')" class="dropdown-item fw-bold" style="font-size: 13px;">
+                            <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard Saja (Tanpa Jurnal)
                         </button>
                     </li>
                     <li>
@@ -476,6 +503,8 @@ function submitBulkAction(action) {
         confirmMsg = 'Hitung kembali semua transaksi terpilih dalam dashboard & semua laporan keuangan?';
     } else if (action === 'dashboard') {
         confirmMsg = 'Abaikan penjumlahan di dashboard saja untuk semua transaksi terpilih?';
+    } else if (action === 'journal') {
+        confirmMsg = 'Munculkan di dashboard saja (tanpa jurnal) untuk semua transaksi terpilih?';
     } else if (action === 'all') {
         confirmMsg = 'Abaikan semua transaksi terpilih dari dashboard & semua laporan keuangan?';
     } else if (action === 'exclude') {

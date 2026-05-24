@@ -59,13 +59,13 @@
         <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
             <div class="card-body p-4 position-relative d-flex flex-column justify-content-center align-items-start">
                 <div class="d-flex justify-content-between align-items-center mb-2 w-100">
-                    <h6 class="fw-bold text-muted mb-0">Progress Bulanan</h6>
+                    <h6 class="fw-bold text-muted mb-0">Total Jasa Yang Disetor</h6>
                     <div class="p-2 bg-info bg-opacity-10 rounded-3 text-info">
-                        <i class="fa-solid fa-calendar-check fa-lg"></i>
+                        <i class="fa-solid fa-coins fa-lg"></i>
                     </div>
                 </div>
-                <h3 class="fw-bold text-dark mb-0">{{ $summary['angsuran_masuk'] }} <span class="fs-6 text-muted">dari {{ $summary['pinjaman_aktif']->lama_angsuran }} Bulan</span></h3>
-                <p class="text-xs text-muted mb-3 mt-1">Jasa Bulanan Saat Ini: Rp {{ number_format($summary['jasa_per_bulan'], 0, ',', '.') }}</p>
+                <h3 class="fw-bold text-dark mb-1">Rp {{ number_format($summary['total_jasa_disetor'], 0, ',', '.') }}</h3>
+                <p class="text-muted small mb-3 mt-1">Akumulasi Pembayaran Jasa</p>
                 <a href="{{ route('pinjaman-saya.pdf') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 mt-auto">
                     <i class="fa-solid fa-file-pdf me-1"></i> Download Rekap PDF
                 </a>
@@ -176,6 +176,9 @@
                     </div>
                 </div>
             @endforelse
+        </div>
+        <div class="mt-4 d-flex justify-content-center">
+            {{ $pinjamans->links('pagination::bootstrap-5') }}
         </div>
     </div>
 </div>

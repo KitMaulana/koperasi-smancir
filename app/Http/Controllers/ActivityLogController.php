@@ -13,6 +13,9 @@ class ActivityLogController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        // Automatically clean up logs older than 7 days to optimize database size
+        Activity::where('created_at', '<', now()->subDays(7))->delete();
+
         $query = Activity::with('causer');
 
         // Filter by causer role

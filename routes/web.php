@@ -18,6 +18,7 @@ use App\Http\Controllers\ActivityLogController;
 
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
+Route::get('/logout', [AuthController::class, 'logout'])->name('logout.get');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Rute Sementara untuk Migrasi di Hostinger
@@ -131,7 +132,7 @@ Route::middleware('auth')->group(function () {
 
         $kopmartDebit = \App\Models\KopmartTransaction::sum('debit');
         $kopmartKredit = \App\Models\KopmartTransaction::sum('kredit');
-        $saldoKopmart = $kopmartKredit - $kopmartDebit;
+        $saldoKopmart = $kopmartDebit - $kopmartKredit;
 
         // Year Filtering for Seragam & Modul
         $tahunSeragam = \App\Models\SettingPenjualanSeragam::pluck('tahun_pelajaran')->toArray();

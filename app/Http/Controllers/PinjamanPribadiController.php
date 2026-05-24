@@ -23,15 +23,21 @@ class PinjamanPribadiController extends Controller
 
         $anggota = Anggota::findOrFail($user->anggota_id);
         
-        // Ambil semua riwayat pinjaman untuk ditampilkan detailnya, tapi yang aktif untuk summary
+        // Ambil pinjaman yang aktif untuk summary
+        $pinjamanAktif = Pinjaman::where('anggota_id', $anggota->id)
+            ->where('status', 'berjalan')
+            ->with(['angsurans' => function($q) {
+                $q->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc');
+            }])
+            ->first();
+
+        // Ambil semua riwayat pinjaman terpaginasi
         $pinjamans = Pinjaman::where('anggota_id', $anggota->id)
             ->with(['angsurans' => function($q) {
                 $q->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc');
             }])
             ->orderBy('id', 'desc')
-            ->get();
-            
-        $pinjamanAktif = $pinjamans->where('status', 'berjalan')->first();
+            ->paginate(5);
 
         // Variabel untuk summary
         $summary = null;
@@ -39,13 +45,15 @@ class PinjamanPribadiController extends Controller
             $terbayarPokok = $pinjamanAktif->angsurans->sum('pokok_angsuran');
             $sisaPokok = $pinjamanAktif->jumlah_pinjam - $terbayarPokok;
             $angsuranMasuk = $pinjamanAktif->angsurans->count();
+            $totalJasaDisetor = $pinjamanAktif->angsurans->sum('bunga_jasa');
 
             $summary = [
                 'pinjaman_aktif' => $pinjamanAktif,
                 'terbayar_pokok' => $terbayarPokok,
                 'sisa_pokok' => max(0, $sisaPokok),
                 'angsuran_masuk' => $angsuranMasuk,
-                'jasa_per_bulan' => $pinjamanAktif->hitungTotalJasaPerBulan()
+                'jasa_per_bulan' => $pinjamanAktif->hitungTotalJasaPerBulan(),
+                'total_jasa_disetor' => $totalJasaDisetor
             ];
         }
 

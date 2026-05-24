@@ -105,7 +105,7 @@
                         <tbody>
                             @forelse($historiPokok as $index => $row)
                             <tr>
-                                <td><span class="text-secondary text-xs font-weight-bold">{{ $index + 1 }}</span></td>
+                                <td><span class="text-secondary text-xs font-weight-bold">{{ $historiPokok->firstItem() + $index }}</span></td>
                                 <td><span class="text-secondary text-xs font-weight-bold">{{ \Carbon\Carbon::parse($row->waktu_transaksi)->translatedFormat('d M Y H:i') }}</span></td>
                                 <td class="text-center">
                                     @if($row->jenis_transaksi == 'masuk')
@@ -131,6 +131,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if($historiPokok->hasPages())
+                <div class="mt-4 d-flex justify-content-center">
+                    {{ $historiPokok->links('pagination::bootstrap-5') }}
+                </div>
+                @endif
             </div>
 
             <!-- TAB WAJIB -->
@@ -148,7 +153,7 @@
                         <tbody>
                             @forelse($historiWajib as $index => $row)
                             <tr>
-                                <td><span class="text-secondary text-xs font-weight-bold">{{ $index + 1 }}</span></td>
+                                <td><span class="text-secondary text-xs font-weight-bold">{{ $historiWajib->firstItem() + $index }}</span></td>
                                 <td><span class="text-secondary text-xs font-weight-bold">{{ \Carbon\Carbon::parse($row->waktu_transaksi)->translatedFormat('d M Y H:i') }}</span></td>
                                 <td class="text-center">
                                     @if($row->jenis_transaksi == 'masuk')
@@ -174,6 +179,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if($historiWajib->hasPages())
+                <div class="mt-4 d-flex justify-content-center">
+                    {{ $historiWajib->links('pagination::bootstrap-5') }}
+                </div>
+                @endif
             </div>
 
             <!-- TAB SUKARELA -->
@@ -191,7 +201,7 @@
                         <tbody>
                             @forelse($historiSukarela as $index => $row)
                             <tr>
-                                <td><span class="text-secondary text-xs font-weight-bold">{{ $index + 1 }}</span></td>
+                                <td><span class="text-secondary text-xs font-weight-bold">{{ $historiSukarela->firstItem() + $index }}</span></td>
                                 <td><span class="text-secondary text-xs font-weight-bold">{{ \Carbon\Carbon::parse($row->waktu_transaksi)->translatedFormat('d M Y H:i') }}</span></td>
                                 <td class="text-center">
                                     @if($row->jenis_transaksi == 'masuk')
@@ -217,6 +227,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if($historiSukarela->hasPages())
+                <div class="mt-4 d-flex justify-content-center">
+                    {{ $historiSukarela->links('pagination::bootstrap-5') }}
+                </div>
+                @endif
             </div>
         </div>
     </div>
@@ -261,7 +276,7 @@
                 <tbody>
                     @forelse($historiTabungan as $index => $row)
                     <tr>
-                        <td><span class="text-secondary text-xs font-weight-bold">{{ $index + 1 }}</span></td>
+                        <td><span class="text-secondary text-xs font-weight-bold">{{ $historiTabungan->firstItem() + $index }}</span></td>
                         <td><span class="text-secondary text-xs font-weight-bold">{{ \Carbon\Carbon::parse($row->waktu_transaksi)->translatedFormat('d M Y H:i') }}</span></td>
                         <td class="text-center">
                             @if($row->jenis_transaksi == 'masuk')
@@ -287,8 +302,30 @@
                 </tbody>
             </table>
         </div>
+        @if($historiTabungan->hasPages())
+        <div class="mt-4 d-flex justify-content-center">
+            {{ $historiTabungan->links('pagination::bootstrap-5') }}
+        </div>
+        @endif
     </div>
 </div>
 @endif
 
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const tab = urlParams.get('tab');
+        if (tab) {
+            const tabButton = document.querySelector(`#${tab}-tab`);
+            if (tabButton) {
+                if (window.bootstrap && bootstrap.Tab) {
+                    const triggerEl = new bootstrap.Tab(tabButton);
+                    triggerEl.show();
+                } else {
+                    tabButton.click();
+                }
+            }
+        }
+    });
+</script>
 @endsection

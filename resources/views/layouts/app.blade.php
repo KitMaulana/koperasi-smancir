@@ -254,7 +254,7 @@
             <ul class="list-unstyled components">
                 <li class="menu-heading">Menu Utama</li>
                 <li>
-                    <a href="https://budiutama86.com/dashboard">
+                    <a href="{{ route('dashboard') }}">
                         <i class="fa-solid fa-table-cells-large"></i> Dashboard
                     </a>
                 </li>

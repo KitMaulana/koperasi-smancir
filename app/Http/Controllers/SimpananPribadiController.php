@@ -22,40 +22,67 @@ class SimpananPribadiController extends Controller
         
         if ($user->role == 'guru') {
             // Pokok
+            $saldoPokok = Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'pokok')
+                ->where('jenis_transaksi', 'masuk')
+                ->sum('jumlah') 
+                - Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'pokok')
+                ->where('jenis_transaksi', 'keluar')
+                ->sum('jumlah');
+            
             $historiPokok = Simpanan::where('anggota_id', $anggota->id)
                 ->where('jenis_simpanan', 'pokok')
                 ->orderBy('waktu_transaksi', 'desc')
-                ->get();
-            $saldoPokok = $historiPokok->where('jenis_transaksi', 'masuk')->sum('jumlah') 
-                        - $historiPokok->where('jenis_transaksi', 'keluar')->sum('jumlah');
+                ->paginate(5, ['*'], 'page_pokok')
+                ->appends(request()->query());
 
             // Wajib
+            $saldoWajib = Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'wajib')
+                ->where('jenis_transaksi', 'masuk')
+                ->sum('jumlah') 
+                - Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'wajib')
+                ->where('jenis_transaksi', 'keluar')
+                ->sum('jumlah');
+
             $historiWajib = Simpanan::where('anggota_id', $anggota->id)
                 ->where('jenis_simpanan', 'wajib')
                 ->orderBy('waktu_transaksi', 'desc')
-                ->get();
-            $saldoWajib = $historiWajib->where('jenis_transaksi', 'masuk')->sum('jumlah') 
-                        - $historiWajib->where('jenis_transaksi', 'keluar')->sum('jumlah');
+                ->paginate(5, ['*'], 'page_wajib')
+                ->appends(request()->query());
 
             // Sukarela
+            $saldoSukarela = Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'sukarela')
+                ->where('jenis_transaksi', 'masuk')
+                ->sum('jumlah') 
+                - Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_simpanan', 'sukarela')
+                ->where('jenis_transaksi', 'keluar')
+                ->sum('jumlah');
+
             $historiSukarela = Simpanan::where('anggota_id', $anggota->id)
                 ->where('jenis_simpanan', 'sukarela')
                 ->orderBy('waktu_transaksi', 'desc')
-                ->get();
-            $saldoSukarela = $historiSukarela->where('jenis_transaksi', 'masuk')->sum('jumlah') 
-                           - $historiSukarela->where('jenis_transaksi', 'keluar')->sum('jumlah');
+                ->paginate(5, ['*'], 'page_sukarela')
+                ->appends(request()->query());
 
             return view('simpanan-pribadi.index', compact('anggota', 'historiPokok', 'saldoPokok', 'historiWajib', 'saldoWajib', 'historiSukarela', 'saldoSukarela'));
         } elseif ($user->role == 'siswa') {
             // Tabungan Siswa
-            // Dalam sistem ini tabungan siswa disimpan dengan jenis_simpanan 'wajib' menurut code store-nya, atau disamaratakan. 
-            // Kita akan ambil semua simpanannya jika jenis_anggota = siswa.
+            $saldoTabungan = Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_transaksi', 'masuk')
+                ->sum('jumlah') 
+                - Simpanan::where('anggota_id', $anggota->id)
+                ->where('jenis_transaksi', 'keluar')
+                ->sum('jumlah');
+
             $historiTabungan = Simpanan::where('anggota_id', $anggota->id)
                 ->orderBy('waktu_transaksi', 'desc')
-                ->get();
-                
-            $saldoTabungan = $historiTabungan->where('jenis_transaksi', 'masuk')->sum('jumlah') 
-                           - $historiTabungan->where('jenis_transaksi', 'keluar')->sum('jumlah');
+                ->paginate(10)
+                ->appends(request()->query());
 
             return view('simpanan-pribadi.index', compact('anggota', 'historiTabungan', 'saldoTabungan'));
         }

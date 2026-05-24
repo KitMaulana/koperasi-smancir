@@ -26,6 +26,8 @@ class DanaTransitController extends Controller
             $query->where('exclude_mode', 'all');
         } elseif ($statusHitung === 'dashboard') {
             $query->where('exclude_mode', 'dashboard');
+        } elseif ($statusHitung === 'journal') {
+            $query->where('exclude_mode', 'journal');
         }
 
         if ($search) {
@@ -53,7 +55,7 @@ class DanaTransitController extends Controller
             'keterangan' => 'required|string|max:500',
             'waktu_transaksi' => 'required|date',
             'accounting_account_id' => 'required|exists:accounting_accounts,id',
-            'exclude_mode' => 'nullable|in:none,dashboard,all',
+            'exclude_mode' => 'nullable|in:none,dashboard,all,journal',
         ]);
 
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
@@ -74,8 +76,7 @@ class DanaTransitController extends Controller
             'exclude_mode' => $excludeMode,
         ]);
 
-        $accountingService = app(\App\Services\AccountingService::class);
-        $accountingService->recordDanaTransitManual($danaTransit);
+        $this->syncJournal($danaTransit);
 
         return back()->with('success', 'Transaksi dana transit berhasil disimpan dan dicatat di jurnal umum!');
     }
@@ -88,7 +89,7 @@ class DanaTransitController extends Controller
             'keterangan' => 'required|string|max:500',
             'waktu_transaksi' => 'required|date',
             'accounting_account_id' => 'required|exists:accounting_accounts,id',
-            'exclude_mode' => 'nullable|in:none,dashboard,all',
+            'exclude_mode' => 'nullable|in:none,dashboard,all,journal',
         ]);
 
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
@@ -111,9 +112,7 @@ class DanaTransitController extends Controller
                 'exclude_mode' => $excludeMode,
             ]);
 
-            $accountingService = app(\App\Services\AccountingService::class);
-            $accountingService->deleteJournal('DanaTransit', $transaksi->id);
-            $accountingService->recordDanaTransitManual($transaksi);
+            $this->syncJournal($transaksi);
         });
 
         return back()->with('success', 'Transaksi dana transit berhasil diperbarui!');
@@ -129,7 +128,15 @@ class DanaTransitController extends Controller
 
         \DB::transaction(function () use ($transaksi) {
             $accountingService = app(\App\Services\AccountingService::class);
-            $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+            if ($transaksi->sumber === 'manual') {
+                $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+            } elseif ($transaksi->sumber === 'pinjaman') {
+                $accountingService->deleteJournal('Pinjaman', $transaksi->referensi_id);
+            } elseif ($transaksi->sumber === 'angsuran') {
+                $accountingService->deleteJournal('Angsuran', $transaksi->referensi_id);
+            } elseif ($transaksi->sumber === 'simpanan') {
+                $accountingService->deleteJournal('Simpanan', $transaksi->referensi_id);
+            }
             $transaksi->delete();
         });
 
@@ -147,7 +154,7 @@ class DanaTransitController extends Controller
         \DB::transaction(function () use ($transaksi, $request) {
             if ($request->has('exclude_mode')) {
                 $newExcludeMode = $request->input('exclude_mode');
-                if (!in_array($newExcludeMode, ['none', 'dashboard', 'all'])) {
+                if (!in_array($newExcludeMode, ['none', 'dashboard', 'all', 'journal'])) {
                     $newExcludeMode = 'none';
                 }
             } else {
@@ -162,9 +169,7 @@ class DanaTransitController extends Controller
                 'exclude_mode' => $newExcludeMode,
             ]);
 
-            $accountingService = app(\App\Services\AccountingService::class);
-            $accountingService->deleteJournal('DanaTransit', $transaksi->id);
-            $accountingService->recordDanaTransitManual($transaksi);
+            $this->syncJournal($transaksi);
         });
 
         return back()->with('success', "Status perhitungan transaksi berhasil diperbarui!");
@@ -175,7 +180,7 @@ class DanaTransitController extends Controller
         $request->validate([
             'ids' => 'required|array',
             'ids.*' => 'exists:dana_transits,id',
-            'bulk_action' => 'required|in:delete,exclude,include,none,dashboard,all',
+            'bulk_action' => 'required|in:delete,exclude,include,none,dashboard,all,journal',
         ]);
 
         $ids = $request->ids;
@@ -203,7 +208,15 @@ class DanaTransitController extends Controller
         \DB::transaction(function () use ($validTransactions, $action, $accountingService, &$successCount) {
             foreach ($validTransactions as $transaksi) {
                 if ($action === 'delete') {
-                    $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+                    if ($transaksi->sumber === 'manual') {
+                        $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+                    } elseif ($transaksi->sumber === 'pinjaman') {
+                        $accountingService->deleteJournal('Pinjaman', $transaksi->referensi_id);
+                    } elseif ($transaksi->sumber === 'angsuran') {
+                        $accountingService->deleteJournal('Angsuran', $transaksi->referensi_id);
+                    } elseif ($transaksi->sumber === 'simpanan') {
+                        $accountingService->deleteJournal('Simpanan', $transaksi->referensi_id);
+                    }
                     $transaksi->delete();
                     $successCount++;
                 } else {
@@ -212,6 +225,8 @@ class DanaTransitController extends Controller
                         $targetMode = 'none';
                     } elseif ($action === 'dashboard') {
                         $targetMode = 'dashboard';
+                    } elseif ($action === 'journal') {
+                        $targetMode = 'journal';
                     } elseif ($action === 'all' || $action === 'exclude') {
                         $targetMode = 'all';
                     }
@@ -222,8 +237,7 @@ class DanaTransitController extends Controller
                             'exclude_calculation' => $excludeCalculation,
                             'exclude_mode' => $targetMode
                         ]);
-                        $accountingService->deleteJournal('DanaTransit', $transaksi->id);
-                        $accountingService->recordDanaTransitManual($transaksi);
+                        $this->syncJournal($transaksi);
                         $successCount++;
                     }
                 }
@@ -237,15 +251,54 @@ class DanaTransitController extends Controller
             $actionText = 'diabaikan dari dashboard & semua laporan keuangan';
         } elseif ($action === 'dashboard') {
             $actionText = 'diabaikan dari dashboard saja';
+        } elseif ($action === 'journal') {
+            $actionText = 'muncul di dashboard saja (tanpa jurnal)';
         } elseif ($action === 'include' || $action === 'none') {
             $actionText = 'dimasukkan kembali ke perhitungan saldo';
         }
 
-        $message = "Berhasil memproses {$successCount} transaksi untuk {$actionText}.";
-        if ($closedPeriodsCount > 0) {
-            $message .= " ({$closedPeriodsCount} transaksi dilewati karena berada di periode akuntansi yang ditutup).";
+        return back()->with('success', $message);
+    }
+
+    private function syncJournal(DanaTransit $transaksi)
+    {
+        $accountingService = app(\App\Services\AccountingService::class);
+
+        // 1. Delete existing journal entries based on transit source
+        if ($transaksi->sumber === 'manual') {
+            $accountingService->deleteJournal('DanaTransit', $transaksi->id);
+        } elseif ($transaksi->sumber === 'pinjaman') {
+            $accountingService->deleteJournal('Pinjaman', $transaksi->referensi_id);
+        } elseif ($transaksi->sumber === 'angsuran') {
+            $accountingService->deleteJournal('Angsuran', $transaksi->referensi_id);
+        } elseif ($transaksi->sumber === 'simpanan') {
+            $accountingService->deleteJournal('Simpanan', $transaksi->referensi_id);
         }
 
-        return back()->with('success', $message);
+        // 2. Re-record journal if exclude_mode is 'none'
+        if ($transaksi->exclude_mode !== 'all' && $transaksi->exclude_mode !== 'journal' && !$transaksi->exclude_calculation) {
+            if ($transaksi->sumber === 'manual') {
+                $accountingService->recordDanaTransitManual($transaksi);
+            } elseif ($transaksi->sumber === 'pinjaman') {
+                $pinjaman = \App\Models\Pinjaman::find($transaksi->referensi_id);
+                if ($pinjaman) {
+                    if ($pinjaman->isTopup()) {
+                        $accountingService->recordPinjamanTopup($pinjaman, $pinjaman->dana_cair, $pinjaman->sisa_pokok_lama);
+                    } else {
+                        $accountingService->recordPinjaman($pinjaman);
+                    }
+                }
+            } elseif ($transaksi->sumber === 'angsuran') {
+                $angsuran = \App\Models\Angsuran::find($transaksi->referensi_id);
+                if ($angsuran) {
+                    $accountingService->recordAngsuran($angsuran);
+                }
+            } elseif ($transaksi->sumber === 'simpanan') {
+                $simpanan = \App\Models\Simpanan::find($transaksi->referensi_id);
+                if ($simpanan) {
+                    $accountingService->recordSimpanan($simpanan);
+                }
+            }
+        }
     }
 }

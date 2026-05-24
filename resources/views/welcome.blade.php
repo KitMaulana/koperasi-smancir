@@ -275,50 +275,67 @@
 
 
 @elseif(auth()->user()->role == 'guru')
+<style>
+    .card-clickable {
+        transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out, filter 0.2s ease-in-out;
+        cursor: pointer;
+    }
+    .card-clickable:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2) !important;
+        filter: brightness(1.08);
+    }
+</style>
 <div class="row" style="font-family: 'Nunito', sans-serif; font-size: 14px;">
     <!-- Saldo Simpanan Wajib -->
     <div class="col-md-4 mb-4">
-        <div class="card shadow border-0 rounded-4 h-100" style="background: linear-gradient(135deg, #1cc88a 0%, #13855c 100%); color: white;">
-            <div class="card-body p-4 d-flex align-items-center justify-content-between">
-                <div>
-                    <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Simpanan Wajib</h6>
-                    <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSimpananWajib, 0, ',', '.') }}</h2>
-                </div>
-                <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
-                    <i class="fa-solid fa-piggy-bank fa-2x text-white"></i>
+        <a href="{{ route('simpanan-saya.index') }}?tab=wajib" class="text-decoration-none d-block h-100">
+            <div class="card shadow border-0 rounded-4 h-100 card-clickable" style="background: linear-gradient(135deg, #1cc88a 0%, #13855c 100%); color: white;">
+                <div class="card-body p-4 d-flex align-items-center justify-content-between">
+                    <div>
+                        <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Simpanan Wajib</h6>
+                        <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSimpananWajib, 0, ',', '.') }}</h2>
+                    </div>
+                    <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
+                        <i class="fa-solid fa-piggy-bank fa-2x text-white"></i>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Saldo Simpanan Sukarela -->
     <div class="col-md-4 mb-4">
-        <div class="card shadow border-0 rounded-4 h-100" style="background: linear-gradient(135deg, #36b9cc 0%, #258391 100%); color: white;">
-            <div class="card-body p-4 d-flex align-items-center justify-content-between">
-                <div>
-                    <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Simpanan Sukarela</h6>
-                    <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSimpananSukarela, 0, ',', '.') }}</h2>
-                </div>
-                <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
-                    <i class="fa-solid fa-wallet fa-2x text-white"></i>
+        <a href="{{ route('simpanan-saya.index') }}?tab=sukarela" class="text-decoration-none d-block h-100">
+            <div class="card shadow border-0 rounded-4 h-100 card-clickable" style="background: linear-gradient(135deg, #36b9cc 0%, #258391 100%); color: white;">
+                <div class="card-body p-4 d-flex align-items-center justify-content-between">
+                    <div>
+                        <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Simpanan Sukarela</h6>
+                        <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSimpananSukarela, 0, ',', '.') }}</h2>
+                    </div>
+                    <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
+                        <i class="fa-solid fa-wallet fa-2x text-white"></i>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Sisa Hutang -->
     <div class="col-md-4 mb-4">
-        <div class="card shadow border-0 rounded-4 h-100" style="background: linear-gradient(135deg, #e74a3b 0%, #be2617 100%); color: white;">
-            <div class="card-body p-4 d-flex align-items-center justify-content-between">
-                <div>
-                    <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Sisa Hutang Pinjaman</h6>
-                    <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSisaHutang, 0, ',', '.') }}</h2>
-                </div>
-                <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
-                    <i class="fa-solid fa-file-invoice-dollar fa-2x text-white"></i>
+        <a href="{{ route('pinjaman-saya.index') }}" class="text-decoration-none d-block h-100">
+            <div class="card shadow border-0 rounded-4 h-100 card-clickable" style="background: linear-gradient(135deg, #e74a3b 0%, #be2617 100%); color: white;">
+                <div class="card-body p-4 d-flex align-items-center justify-content-between">
+                    <div>
+                        <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Sisa Hutang Pinjaman</h6>
+                        <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSisaHutang, 0, ',', '.') }}</h2>
+                    </div>
+                    <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
+                        <i class="fa-solid fa-file-invoice-dollar fa-2x text-white"></i>
+                    </div>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 
