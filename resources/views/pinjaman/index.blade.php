@@ -331,7 +331,7 @@
                 <div class="modal-body">
                     @php
                         $pb = $guru->pinjaman_berjalan;
-                        $jasaBaru = $pb->jumlah_pinjam * 0.005;
+                        $jasaBaru = $pb->dana_cair * 0.005;
                         $jasaLamaAng = ($pb->isTopup() && !$pb->pokokLamaSudahLunas()) ? $pb->jasa_lama : 0;
                         $totalJasaAng = $jasaBaru + $jasaLamaAng;
                     @endphp
@@ -342,7 +342,7 @@
                             <i class="fa-solid fa-layer-group me-1"></i> Info Jasa Berlapis (Top-Up)
                         </div>
                         <div class="jasa-item">
-                            <span>Jasa baru (0.5% × Rp {{ number_format($pb->jumlah_pinjam, 0, ',', '.') }}):</span>
+                            <span>Jasa baru (0.5% × Rp {{ number_format($pb->dana_cair, 0, ',', '.') }}):</span>
                             <strong class="text-primary">Rp {{ number_format($jasaBaru, 0, ',', '.') }}</strong>
                         </div>
                         @if(!$pb->pokokLamaSudahLunas())
@@ -386,7 +386,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" style="font-size:14px; font-weight:600;">Nominal Bayar (Rp)</label>
-                        <input type="text" class="form-control format-rupiah" data-target="realNominalAngsuran{{ $guru->id }}" onkeyup="hitungPecahan({{ $guru->id }}, {{ $pb->jumlah_pinjam }}, {{ $jasaLamaAng }}, {{ $guru->sisa_pinjaman }})" required>
+                        <input type="text" class="form-control format-rupiah" data-target="realNominalAngsuran{{ $guru->id }}" onkeyup="hitungPecahan({{ $guru->id }}, {{ $pb->dana_cair }}, {{ $jasaLamaAng }}, {{ $guru->sisa_pinjaman }})" required>
                         <input type="hidden" name="jumlah_bayar" id="realNominalAngsuran{{ $guru->id }}" required>
                     </div>
                     
@@ -649,13 +649,13 @@
                                     @php
                                         $pb = $g->pinjaman_berjalan;
                                         $sisaPinjaman = $pb->jumlah_pinjam - $pb->angsurans->sum('pokok_angsuran');
-                                        $jasaBaru = $pb->jumlah_pinjam * 0.005;
+                                        $jasaBaru = $pb->dana_cair * 0.005;
                                         $jasaLamaAng = ($pb->isTopup() && !$pb->pokokLamaSudahLunas()) ? $pb->jasa_lama : 0;
                                         $isTopup = ($pb->isTopup() && !$pb->pokokLamaSudahLunas()) ? 1 : 0;
                                     @endphp
                                     <option value="{{ $pb->id }}" 
                                             data-sisa="{{ $sisaPinjaman }}"
-                                            data-jumlah-pinjam="{{ $pb->jumlah_pinjam }}"
+                                            data-jumlah-pinjam="{{ $pb->dana_cair }}"
                                             data-jasa-baru="{{ $jasaBaru }}"
                                             data-jasa-lama="{{ $jasaLamaAng }}"
                                             data-istopup="{{ $isTopup }}">
@@ -981,7 +981,7 @@ function updateTopupSimulasi() {
 
     if (sisaPokok > 0 && nominalBaru > 0) {
         const totalPokok = sisaPokok + nominalBaru;
-        const jasaBaru = totalPokok * 0.005;
+        const jasaBaru = nominalBaru * 0.005;
         const totalJasa = jasaBaru + jasaLama;
 
         document.getElementById('topupSimulasi').style.display = 'block';

@@ -73,7 +73,7 @@ class Pinjaman extends Model
      */
     public function hitungTotalJasaPerBulan()
     {
-        $jasaBaru = $this->jumlah_pinjam * 0.005;
+        $jasaBaru = $this->dana_cair * 0.005;
         $jasaLama = 0;
 
         if ($this->isTopup() && !$this->pokokLamaSudahLunas()) {

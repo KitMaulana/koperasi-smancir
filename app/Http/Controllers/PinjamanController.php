@@ -53,7 +53,7 @@ class PinjamanController extends Controller
             $guru->pinjaman_berjalan = $lastPinjaman ?? null;
             if ($lastPinjaman && $lastPinjaman->status == 'berjalan') {
                 $guru->sisa_pokok_aktif = $lastPinjaman->jumlah_pinjam - $lastPinjaman->angsurans->sum('pokok_angsuran');
-                $guru->jasa_aktif = $lastPinjaman->jumlah_pinjam * 0.005;
+                $guru->jasa_aktif = $lastPinjaman->dana_cair * 0.005;
             } else {
                 $guru->sisa_pokok_aktif = 0;
                 $guru->jasa_aktif = 0;
@@ -91,7 +91,7 @@ class PinjamanController extends Controller
         if ($pinjamanAktif) {
             // === TOP-UP SCENARIO ===
             $sisaPokokLama = $pinjamanAktif->jumlah_pinjam - $pinjamanAktif->angsurans()->sum('pokok_angsuran');
-            $jasaLama = $pinjamanAktif->jumlah_pinjam * 0.005; // jasa dari pinjaman lama
+            $jasaLama = $pinjamanAktif->dana_cair * 0.005; // jasa dari pinjaman lama
             $nominalTopupBaru = $request->jumlah_pinjam; // dana baru yang dicairkan
             $totalPinjamanBaru = $sisaPokokLama + $nominalTopupBaru; // total pokok gabungan
 
@@ -196,18 +196,19 @@ class PinjamanController extends Controller
         }
 
         \DB::transaction(function () use ($pinjaman, $request) {
+            $danaCair = $pinjaman->isTopup() ? ($request->jumlah_pinjam - $pinjaman->sisa_pokok_lama) : $request->jumlah_pinjam;
             $pinjaman->update([
                 'jumlah_pinjam' => $request->jumlah_pinjam,
                 'lama_angsuran' => $request->lama_angsuran,
                 'tanggal_pinjam' => $request->tanggal_pinjam,
-                'dana_cair' => $request->jumlah_pinjam,
+                'dana_cair' => $danaCair,
             ]);
 
             // Update Dana Transit
             $danaTransit = \App\Models\DanaTransit::where('sumber', 'pinjaman')->where('referensi_id', $pinjaman->id)->first();
             if ($danaTransit) {
                 $danaTransit->update([
-                    'jumlah' => $request->jumlah_pinjam,
+                    'jumlah' => $danaCair,
                     'waktu_transaksi' => $request->tanggal_pinjam
                 ]);
             }
@@ -215,7 +216,11 @@ class PinjamanController extends Controller
             // Update Jurnal
             $accountingService = app(\App\Services\AccountingService::class);
             $accountingService->deleteJournal('Pinjaman', $pinjaman->id);
-            $accountingService->recordPinjaman($pinjaman);
+            if ($pinjaman->isTopup()) {
+                $accountingService->recordPinjamanTopup($pinjaman, $danaCair, $pinjaman->sisa_pokok_lama);
+            } else {
+                $accountingService->recordPinjaman($pinjaman);
+            }
         });
 
         return back()->with('success', 'Data Pinjaman berhasil diperbarui.');
@@ -243,7 +248,7 @@ class PinjamanController extends Controller
         $jumlahB = $request->jumlah_bayar;
 
         // === Hitung Jasa Berlapis (Default) ===
-        $jasaBaruDefault = $pinjaman->jumlah_pinjam * 0.005;
+        $jasaBaruDefault = $pinjaman->dana_cair * 0.005;
         $jasaLamaDefault = 0;
 
         if ($pinjaman->isTopup() && !$pinjaman->pokokLamaSudahLunas()) {
@@ -353,7 +358,7 @@ class PinjamanController extends Controller
 
         \DB::transaction(function () use ($angsuran, $pinjaman, $request) {
             // Recalculate pokok & jasa (Default)
-            $jasaBaruDefault = $pinjaman->jumlah_pinjam * 0.005;
+            $jasaBaruDefault = $pinjaman->dana_cair * 0.005;
             $jasaLamaDefault = ($pinjaman->isTopup() && !$pinjaman->pokokLamaSudahLunas()) ? $pinjaman->jasa_lama : 0;
             $totalJasaDefault = $jasaBaruDefault + $jasaLamaDefault;
             $pokokDefault = max(0, $request->jumlah_bayar - $totalJasaDefault);
