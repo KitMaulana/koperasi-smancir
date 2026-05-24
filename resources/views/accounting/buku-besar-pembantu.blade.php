@@ -163,6 +163,35 @@
             {{-- Tab 4: Jasa Pinjaman --}}
             <div class="tab-pane fade" id="pane-jasa" role="tabpanel">
                 @include('accounting.partials.sub-buku-tabel', ['entries' => $entriesJasa, 'judul' => 'Jasa Pinjaman', 'icon' => 'fa-percent', 'iconColor' => 'text-primary'])
+
+                {{-- Perhitungan Akumulasi Jasa Per Tahun --}}
+                @if($entriesJasa && $entriesJasa->count() > 0)
+                <div class="p-4 border-top bg-light bg-opacity-25">
+                    <h6 class="fw-bold mb-3" style="color: var(--smancir-blue);"><i class="fa-solid fa-calendar-check me-2"></i>Akumulasi Jasa Pinjaman Per Tahun</h6>
+                    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3">
+                        @php
+                            $jasaPerTahunAdmin = $entriesJasa->groupBy(function($item) {
+                                return date('Y', strtotime($item['tanggal']));
+                            })->map(function($yearEntries) {
+                                return $yearEntries->sum('debit') - $yearEntries->sum('credit');
+                            })->sortKeysDesc();
+                        @endphp
+                        @foreach($jasaPerTahunAdmin as $tahun => $totalJasaTahun)
+                            <div class="col">
+                                <div class="border rounded-3 p-3 bg-white d-flex align-items-center justify-content-between shadow-sm">
+                                    <div>
+                                        <div class="text-muted fw-bold small" style="font-size: 10px; letter-spacing: 0.5px;">TAHUN {{ $tahun }}</div>
+                                        <div class="fw-bold text-primary mt-1" style="font-size: 16px;">Rp {{ number_format($totalJasaTahun, 0, ',', '.') }}</div>
+                                    </div>
+                                    <div class="bg-primary bg-opacity-10 text-primary p-2 rounded-circle">
+                                        <i class="fa-solid fa-chart-line fa-lg"></i>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+                @endif
             </div>
 
             {{-- Tab 5: Angsuran Pokok --}}

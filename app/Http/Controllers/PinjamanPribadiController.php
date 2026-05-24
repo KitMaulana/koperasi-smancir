@@ -57,7 +57,20 @@ class PinjamanPribadiController extends Controller
             ];
         }
 
-        return view('pinjaman-pribadi.index', compact('anggota', 'pinjamans', 'summary'));
+        // Ambil semua angsuran untuk menghitung akumulasi jasa per tahun
+        $allAngsurans = \App\Models\Angsuran::whereHas('pinjaman', function($q) use ($anggota) {
+            $q->where('anggota_id', $anggota->id);
+        })->get();
+
+        $jasaPerTahun = $allAngsurans->groupBy(function($angsuran) {
+            return \Carbon\Carbon::parse($angsuran->waktu_bayar)->format('Y');
+        })->map(function($group) {
+            return $group->sum('bunga_jasa');
+        })->sortByDesc(function($val, $key) {
+            return $key;
+        });
+
+        return view('pinjaman-pribadi.index', compact('anggota', 'pinjamans', 'summary', 'jasaPerTahun'));
     }
 
     public function pdf()

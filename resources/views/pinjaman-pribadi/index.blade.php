@@ -90,6 +90,30 @@
 </div>
 @endif
 
+{{-- Akumulasi Jasa Per Tahun --}}
+@if($jasaPerTahun && $jasaPerTahun->count() > 0)
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+        <h5 class="fw-bold text-dark mb-3"><i class="fa-solid fa-calendar-days text-info me-2"></i> Akumulasi Jasa Pinjaman Per Tahun</h5>
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3">
+            @foreach($jasaPerTahun as $tahun => $totalJasa)
+                <div class="col">
+                    <div class="border rounded-3 p-3 bg-light d-flex align-items-center justify-content-between shadow-sm">
+                        <div>
+                            <div class="text-muted fw-bold small" style="font-size: 11px;">TAHUN {{ $tahun }}</div>
+                            <div class="fw-bold text-info mt-1" style="font-size: 16px;">Rp {{ number_format($totalJasa, 0, ',', '.') }}</div>
+                        </div>
+                        <div class="bg-info bg-opacity-10 text-info p-2 rounded-circle">
+                            <i class="fa-solid fa-chart-line fa-lg"></i>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+</div>
+@endif
+
 <div class="card border-0 shadow-sm rounded-4">
     <div class="card-header bg-white border-0 pt-4 pb-3 px-4">
         <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i> Detail Histori Angsuran</h5>
