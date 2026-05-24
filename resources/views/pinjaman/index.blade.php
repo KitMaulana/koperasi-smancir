@@ -289,7 +289,7 @@
                             <strong id="simTotalPokok">Rp 0</strong>
                         </div>
                         <div class="jasa-item">
-                            <span>Jasa baru (0.5% × pokok gabungan):</span>
+                            <span>Jasa baru (0.5% × pinjaman baru):</span>
                             <strong class="text-primary" id="simJasaBaru">Rp 0</strong>
                         </div>
                         <div class="jasa-item">
