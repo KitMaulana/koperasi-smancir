@@ -870,6 +870,9 @@ function hitungManualJasaGlobal(isTopup) {
     
     const elTotalJasa = document.getElementById('realBungaJasaGlobal');
     if(elTotalJasa) elTotalJasa.value = totalJasa;
+
+    const elRealPokok = document.getElementById('realPokokAngsuranGlobal');
+    if(elRealPokok) elRealPokok.value = pokok;
 }
 
 function hitungManualPokokGlobal() {
@@ -897,6 +900,12 @@ function hitungManualPokokGlobal() {
     if (visibleInput) {
         visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
     }
+
+    const elRealPokok = document.getElementById('realPokokAngsuranGlobal');
+    if(elRealPokok) elRealPokok.value = pokok;
+
+    const elTotalJasa = document.getElementById('realBungaJasaGlobal');
+    if(elTotalJasa) elTotalJasa.value = totalJasa;
 }
 
 // Format Rupiah
@@ -1051,6 +1060,12 @@ function syncEditManual(type) {
     if (visibleInput) {
         visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
     }
+
+    const elRealJasa = document.getElementById('realEditBungaJasa');
+    if (elRealJasa) elRealJasa.value = jasa;
+
+    const elRealPokok = document.getElementById('realEditPokokAngsuran');
+    if(elRealPokok) elRealPokok.value = pokok;
 }
 
 // Hitung pecahan angsuran (support jasa berlapis)
@@ -1115,6 +1130,9 @@ function hitungManualJasa(id, isTopup) {
     
     const elTotalJasa = document.getElementById('realBungaJasa' + id);
     if(elTotalJasa) elTotalJasa.value = totalJasa;
+
+    const elRealPokok = document.getElementById('realPokokAngsuran' + id);
+    if(elRealPokok) elRealPokok.value = pokok;
 }
 
 function hitungManualPokok(id, isTopup) {
@@ -1138,6 +1156,12 @@ function hitungManualPokok(id, isTopup) {
     if (visibleInput) {
         visibleInput.value = nominal > 0 ? parseInt(nominal, 10).toLocaleString('id-ID') : '';
     }
+
+    const elRealPokok = document.getElementById('realPokokAngsuran' + id);
+    if(elRealPokok) elRealPokok.value = pokok;
+
+    const elTotalJasa = document.getElementById('realBungaJasa' + id);
+    if(elTotalJasa) elTotalJasa.value = totalJasa;
 }
 
 // Logic for manual formatting in the new fields

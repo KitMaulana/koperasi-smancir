@@ -257,6 +257,18 @@ class PinjamanController extends Controller
         $totalJasa = $request->has('bunga_jasa') ? $request->bunga_jasa : $totalJasaDefault;
         $pokok = $request->has('pokok_angsuran') ? $request->pokok_angsuran : $pokokDefault;
 
+        if ($totalJasa === null || $totalJasa === '') {
+            $totalJasa = 0;
+        } else {
+            $totalJasa = (float) $totalJasa;
+        }
+
+        if ($pokok === null || $pokok === '') {
+            $pokok = 0;
+        } else {
+            $pokok = (float) $pokok;
+        }
+
         // Validasi agar total tetap sama dengan jumlah bayar
         if (abs(($totalJasa + $pokok) - $jumlahB) > 0.1) { // tolerance for rounding
              $pokok = $jumlahB - $totalJasa; // Paksa pokok menyesuaikan jasa jika ada selisih
@@ -349,6 +361,18 @@ class PinjamanController extends Controller
             // Gunakan manual jika ada, else default
             $totalJasa = $request->has('bunga_jasa') ? $request->bunga_jasa : $totalJasaDefault;
             $pokok = $request->has('pokok_angsuran') ? $request->pokok_angsuran : $pokokDefault;
+
+            if ($totalJasa === null || $totalJasa === '') {
+                $totalJasa = 0;
+            } else {
+                $totalJasa = (float) $totalJasa;
+            }
+
+            if ($pokok === null || $pokok === '') {
+                $pokok = 0;
+            } else {
+                $pokok = (float) $pokok;
+            }
 
             // Sync total
             if (abs(($totalJasa + $pokok) - $request->jumlah_bayar) > 0.1) {
