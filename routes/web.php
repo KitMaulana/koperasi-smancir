@@ -205,7 +205,15 @@ Route::middleware('auth')->group(function () {
 
             $guruSimpananSukarela = Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'masuk')->sum('jumlah') - Simpanan::where('anggota_id', $user->anggota_id)->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'keluar')->sum('jumlah');
 
-            $guruSisaHutang = Pinjaman::where('anggota_id', $user->anggota_id)->where('status', 'berjalan')->sum('jumlah_pinjam');
+            $pinjamansAktif = Pinjaman::where('anggota_id', $user->anggota_id)
+                ->where('status', 'berjalan')
+                ->with('angsurans')
+                ->get();
+            $guruSisaHutang = 0;
+            foreach ($pinjamansAktif as $pinjaman) {
+                $terbayarPokok = $pinjaman->angsurans->sum('pokok_angsuran');
+                $guruSisaHutang += max(0, $pinjaman->jumlah_pinjam - $terbayarPokok);
+            }
         }
 
         if ($user->role == 'siswa' && $user->anggota_id) {
