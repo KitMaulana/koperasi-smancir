@@ -15,7 +15,7 @@
         <form action="{{ route('accounting.buku_besar_pembantu') }}" method="GET" class="row g-3 align-items-end">
             <div class="col-md-4">
                 <label class="form-label" style="font-size:13px; font-weight:600;">Pilih Guru / Anggota</label>
-                <select name="anggota_id" class="form-select" required onchange="this.form.submit()">
+                <select name="anggota_id" id="selectGuruPembantu" class="form-select" required>
                     <option value="">-- Pilih Guru --</option>
                     @foreach($guruList as $guru)
                         <option value="{{ $guru->id }}" {{ request('anggota_id') == $guru->id ? 'selected' : '' }}>
@@ -220,3 +220,50 @@
 </div>
 @endif
 @endsection
+
+@push('styles')
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+<style>
+    /* Styling to make TomSelect fit beautifully into Bootstrap 5 form controls */
+    .ts-wrapper.form-select {
+        padding: 0 !important;
+        border: none !important;
+        background: none !important;
+    }
+    .ts-control {
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        border: 1px solid #dee2e6 !important;
+        font-family: inherit !important;
+        font-size: 14px !important;
+    }
+    .ts-dropdown {
+        border-radius: 8px !important;
+        font-size: 14px !important;
+    }
+</style>
+@endpush
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const selectEl = document.getElementById('selectGuruPembantu');
+        if (selectEl) {
+            new TomSelect(selectEl, {
+                create: false,
+                sortField: {
+                    field: "text",
+                    direction: "asc"
+                },
+                onChange: function(value) {
+                    if (value) {
+                        selectEl.closest('form').submit();
+                    }
+                }
+            });
+        }
+    });
+</script>
+@endpush
+
