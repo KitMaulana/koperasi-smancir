@@ -302,7 +302,7 @@ class PinjamanController extends Controller
             'jumlah_bayar' => $jumlahB,
             'bunga_jasa' => $totalJasa,
             'pokok_angsuran' => $pokok,
-            'waktu_bayar' => $request->waktu_bayar
+            'waktu_bayar' => \Carbon\Carbon::parse($request->waktu_bayar)->format('Y-m-d H:i:s')
         ]);
 
         \App\Models\DanaTransit::create([
@@ -311,7 +311,7 @@ class PinjamanController extends Controller
             'keterangan' => 'Pembayaran angsuran pinjaman atas nama: ' . $pinjaman->anggota->nama_anggota,
             'sumber' => 'angsuran',
             'referensi_id' => $angsuran->id,
-            'waktu_transaksi' => $request->waktu_bayar,
+            'waktu_transaksi' => \Carbon\Carbon::parse($request->waktu_bayar)->format('Y-m-d H:i:s'),
         ]);
 
         $accountingService = app(\App\Services\AccountingService::class);
@@ -388,7 +388,7 @@ class PinjamanController extends Controller
                 'jumlah_bayar' => $request->jumlah_bayar,
                 'bunga_jasa' => $totalJasa,
                 'pokok_angsuran' => $pokok,
-                'waktu_bayar' => $request->waktu_bayar
+                'waktu_bayar' => \Carbon\Carbon::parse($request->waktu_bayar)->format('Y-m-d H:i:s')
             ]);
 
             // Update track terbayar_pokok_lama if top-up
@@ -401,7 +401,7 @@ class PinjamanController extends Controller
             if ($danaTransit) {
                 $danaTransit->update([
                     'jumlah' => $request->jumlah_bayar,
-                    'waktu_transaksi' => $request->waktu_bayar
+                    'waktu_transaksi' => \Carbon\Carbon::parse($request->waktu_bayar)->format('Y-m-d H:i:s')
                 ]);
             }
 

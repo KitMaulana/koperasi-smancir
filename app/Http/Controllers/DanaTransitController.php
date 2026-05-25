@@ -257,6 +257,11 @@ class DanaTransitController extends Controller
             $actionText = 'dimasukkan kembali ke perhitungan saldo';
         }
 
+        $message = "Berhasil memproses $successCount transaksi (aksi: $actionText).";
+        if ($closedPeriodsCount > 0) {
+            $message .= " ($closedPeriodsCount transaksi dilewati karena periode akuntansi ditutup.)";
+        }
+
         return back()->with('success', $message);
     }
 
