@@ -719,7 +719,7 @@
             <span style="line-height: 1.2;">BAYAR SERAGAM /<br>CEK STATUS PEMBAYARAN</span>
         </a>
         @php
-            $waNumber = $setting->no_wa_admin ?? '6281234567890';
+            $waNumber = $setting->no_wa_admin ?? '6289502025086';
             $waMessage = $setting->pesan_wa_default ?? 'Halo koperasi budi utama, saya butuh bantuan terkait seragam';
         @endphp
         <a href="https://wa.me/{{ $waNumber }}?text={{ urlencode($waMessage) }}" target="_blank" class="action-card whatsapp">

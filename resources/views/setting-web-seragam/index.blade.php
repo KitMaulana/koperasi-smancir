@@ -94,9 +94,9 @@
                                 <span class="input-group-text bg-light fw-bold" style="font-size: 13px;">+</span>
                                 <input type="text" name="no_wa_admin" class="form-control fw-bold @error('no_wa_admin') is-invalid @enderror" 
                                        value="{{ old('no_wa_admin', $setting->no_wa_admin) }}" 
-                                       placeholder="6281234567890" inputmode="numeric">
+                                       placeholder="6289502025086" inputmode="numeric">
                             </div>
-                            <div class="form-text" style="font-size: 11px;">Format: 6281234567890 (tanpa + atau spasi)</div>
+                            <div class="form-text" style="font-size: 11px;">Format: 6289502025086 (tanpa + atau spasi)</div>
                             @error('no_wa_admin')
                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
