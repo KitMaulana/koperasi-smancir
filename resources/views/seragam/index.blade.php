@@ -11,7 +11,7 @@
             $pendingCount = \App\Models\PembayaranSeragam::where('status', 'pending')->count();
         @endphp
         <a href="{{ route('seragam.konfirmasi.index') }}" class="btn btn-warning fw-bold px-3 me-2 position-relative" style="border-radius: 8px;">
-            <i class="fa-solid fa-bell me-1"></i> Konfirmasi Pembayaran
+            <i class="fa-solid fa-bell me-1"></i> Konfirmasi Pembayaran (WA)
             @if($pendingCount > 0)
                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
                     {{ $pendingCount }}

@@ -12,6 +12,12 @@
         <h5 class="mb-0 fw-bold" style="font-size: 16px;"><i class="bi bi-people-fill me-2"></i>Daftar Anggota</h5>
         <div class="d-flex align-items-center">
             <form action="{{ route('anggota.index') }}" method="GET" class="me-2 d-flex align-items-center">
+                @if(request('status_filter'))
+                    <input type="hidden" name="status_filter" value="{{ request('status_filter') }}">
+                @endif
+                @if(request('search'))
+                    <input type="hidden" name="search" value="{{ request('search') }}">
+                @endif
                 <select name="per_page" class="form-select form-select-sm" onchange="this.form.submit()" style="width: auto;">
                     <option value="10" {{ (isset($perPage) && $perPage == 10) ? 'selected' : '' }}>10 Baris</option>
                     <option value="100" {{ (isset($perPage) && $perPage == 100) ? 'selected' : '' }}>100 Baris</option>
@@ -28,13 +34,20 @@
                 </svg>
                 Tambah Anggota
             </a>
-            <button type="button" class="btn btn-light btn-sm fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#importModal" style="color: var(--smancir-blue, #0d6efd);">
+            <button type="button" class="btn btn-light btn-sm fw-bold shadow-sm me-2" data-bs-toggle="modal" data-bs-target="#importModal" style="color: var(--smancir-blue, #0d6efd);">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-file-earmark-excel me-1" viewBox="0 0 16 16">
                   <path d="M5.884 6.68a.5.5 0 1 0-.768.64L7.349 10l-2.233 2.68a.5.5 0 0 0 .768.64L8 10.781l2.116 2.54a.5.5 0 0 0 .768-.641L8.651 10l2.233-2.68a.5.5 0 0 0-.768-.64L8 9.219l-2.116-2.54z"/>
                   <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
                 </svg>
                 Import Excel
             </button>
+            <a href="{{ route('anggota.export', ['status_filter' => request('status_filter', 'aktif'), 'search' => request('search')]) }}" class="btn btn-light btn-sm fw-bold shadow-sm" style="color: #198754;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download me-1" viewBox="0 0 16 16">
+                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                </svg>
+                Export Excel
+            </a>
         </div>
     </div>
     <div class="card-body p-0">
@@ -59,21 +72,42 @@
             </div>
         @endif
 
-        <div class="px-3 pt-3">
-            <ul class="nav nav-pills border-bottom pb-2" id="anggotaTab" role="tablist">
+        <div class="px-3 pt-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center border-bottom pb-2 gap-3">
+            <ul class="nav nav-pills flex-grow-1" id="anggotaTab" role="tablist" style="border-bottom: none !important;">
                 <li class="nav-item">
                     <a class="nav-link fw-bold px-4 rounded-pill {{ (!isset($statusFilter) || $statusFilter == 'aktif') ? 'active' : 'text-secondary' }}" 
-                       href="{{ route('anggota.index', ['status_filter' => 'aktif', 'per_page' => $perPage]) }}">
+                       href="{{ route('anggota.index', ['status_filter' => 'aktif', 'per_page' => $perPage, 'search' => request('search')]) }}">
                        <i class="fa-solid fa-user-check me-1"></i> Anggota Aktif <span class="badge bg-light text-primary ms-1">{{ $totalAktif ?? 0 }}</span>
                     </a>
                 </li>
                 <li class="nav-item ms-2">
                     <a class="nav-link fw-bold px-4 rounded-pill {{ (isset($statusFilter) && $statusFilter == 'nonaktif') ? 'active bg-secondary' : 'text-secondary' }}" 
-                       href="{{ route('anggota.index', ['status_filter' => 'nonaktif', 'per_page' => $perPage]) }}">
+                       href="{{ route('anggota.index', ['status_filter' => 'nonaktif', 'per_page' => $perPage, 'search' => request('search')]) }}">
                        <i class="fa-solid fa-user-large-slash me-1"></i> Mantan Anggota <span class="badge bg-light text-secondary ms-1">{{ $totalNonaktif ?? 0 }}</span>
                     </a>
                 </li>
             </ul>
+            <div class="pe-md-2 pb-2 pb-md-0">
+                <form action="{{ route('anggota.index') }}" method="GET" class="d-flex">
+                    @if(request('status_filter'))
+                        <input type="hidden" name="status_filter" value="{{ request('status_filter') }}">
+                    @endif
+                    @if(request('per_page'))
+                        <input type="hidden" name="per_page" value="{{ request('per_page') }}">
+                    @endif
+                    <div class="input-group input-group-sm" style="width: 250px;">
+                        <input type="text" name="search" class="form-control" placeholder="Cari nama..." value="{{ request('search') }}">
+                        @if(request('search'))
+                            <a href="{{ route('anggota.index', array_filter(request()->except('search'))) }}" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" type="button">
+                                <i class="fa-solid fa-xmark"></i>
+                            </a>
+                        @endif
+                        <button class="btn btn-primary d-flex align-items-center justify-content-center" type="submit" style="background-color: var(--smancir-blue, #0d6efd);">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
 
         <div class="table-responsive">

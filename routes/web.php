@@ -282,6 +282,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/anggota/import', [AnggotaController::class, 'import'])->name('anggota.import');
     Route::patch('/anggota/{anggota}/toggle-status', [AnggotaController::class, 'toggleStatus'])->name('anggota.toggle_status');
     Route::get('/anggota/template', [AnggotaController::class, 'template'])->name('anggota.template');
+    Route::get('/anggota/export', [AnggotaController::class, 'exportExcel'])->name('anggota.export');
 
     // Users
     Route::post('/users/import', [\App\Http\Controllers\UserController::class, 'import'])->name('users.import');
@@ -351,9 +352,27 @@ Route::middleware('auth')->group(function () {
 
     // Penjualan Seragam
     Route::get('/seragam', [\App\Http\Controllers\PenjualanSeragamController::class, 'index'])->name('seragam.index');
-    Route::get('/seragam/konfirmasi', [\App\Http\Controllers\PenjualanSeragamController::class, 'konfirmasiIndex'])->name('seragam.konfirmasi.index');
-    Route::post('/seragam/konfirmasi/{id}/verifikasi', [\App\Http\Controllers\PenjualanSeragamController::class, 'verifikasiPembayaran'])->name('seragam.konfirmasi.verifikasi');
-    Route::post('/seragam/konfirmasi/{id}/tolak', [\App\Http\Controllers\PenjualanSeragamController::class, 'tolakPembayaran'])->name('seragam.konfirmasi.tolak');
+    // Manajemen WA Seragam
+    Route::get('/seragam-wa', [\App\Http\Controllers\SeragamWaController::class, 'index'])->name('seragam.wa.index');
+    // Infografis Penjualan Seragam
+    Route::get('/seragam-infografis', [\App\Http\Controllers\SeragamInfografisController::class, 'index'])->name('seragam.infografis.index');
+    Route::post('/seragam-wa/siswa', [\App\Http\Controllers\SeragamWaController::class, 'storeSiswa'])->name('seragam.wa.store');
+    Route::put('/seragam-wa/siswa/{id}', [\App\Http\Controllers\SeragamWaController::class, 'updateSiswa'])->name('seragam.wa.update');
+    Route::delete('/seragam-wa/siswa/{id}', [\App\Http\Controllers\SeragamWaController::class, 'destroySiswa'])->name('seragam.wa.destroy');
+    Route::post('/seragam-wa/siswa/bulk-delete', [\App\Http\Controllers\SeragamWaController::class, 'bulkDestroySiswa'])->name('seragam.wa.bulk_delete');
+    Route::post('/seragam-wa/siswa/import', [\App\Http\Controllers\SeragamWaController::class, 'importSiswa'])->name('seragam.wa.import');
+    Route::post('/seragam-wa/tahun-pelajaran', [\App\Http\Controllers\SeragamWaController::class, 'storeTahunPelajaran'])->name('seragam.wa.tahun_pelajaran.store');
+    Route::get('/seragam-wa/template', [\App\Http\Controllers\SeragamWaController::class, 'template'])->name('seragam.wa.template');
+    Route::post('/seragam-wa/settings', [\App\Http\Controllers\SeragamWaController::class, 'saveSettings'])->name('seragam.wa.settings.save');
+    Route::post('/seragam-wa/send-penawaran', [\App\Http\Controllers\SeragamWaController::class, 'sendPenawaran'])->name('seragam.wa.send_penawaran');
+    Route::post('/seragam-wa/send-reminder', [\App\Http\Controllers\SeragamWaController::class, 'sendReminder'])->name('seragam.wa.send_reminder');
+    Route::post('/seragam-wa/send-konfirmasi', [\App\Http\Controllers\SeragamWaController::class, 'sendKonfirmasi'])->name('seragam.wa.send_konfirmasi');
+
+    Route::get('/seragam/konfirmasi', function() {
+        return redirect()->route('seragam.wa.index', ['tab' => 'konfirmasi']);
+    })->name('seragam.konfirmasi.index');
+    Route::post('/seragam-wa/konfirmasi/{id}/verifikasi', [\App\Http\Controllers\SeragamWaController::class, 'verifikasiPembayaran'])->name('seragam.konfirmasi.verifikasi');
+    Route::post('/seragam-wa/konfirmasi/{id}/tolak', [\App\Http\Controllers\SeragamWaController::class, 'tolakPembayaran'])->name('seragam.konfirmasi.tolak');
     Route::post('/seragam/setting', [\App\Http\Controllers\PenjualanSeragamController::class, 'storeSetting'])->name('seragam.setting.store');
     Route::put('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'updateSetting'])->name('seragam.setting.update');
     Route::delete('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'destroySetting'])->name('seragam.setting.destroy');

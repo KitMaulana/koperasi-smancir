@@ -408,15 +408,21 @@
                 @endif
                 <!-- Manajemen Web Seragam -->
                 <li>
-                    <a href="#seragamSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('seragam*') ? '' : 'collapsed' }}">
+                    <a href="#seragamSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('seragam*') || request()->is('seragam-wa*') ? '' : 'collapsed' }}">
                         <i class="fa-solid fa-shirt"></i> Manajemen Web Seragam
                     </a>
-                    <ul class="collapse list-unstyled {{ request()->is('seragam*') ? 'show' : '' }}" id="seragamSubmenu" style="padding-left: 20px;">
-                        <li class="{{ request()->is('seragam') || request()->is('seragam/*/detail') ? 'active' : '' }}">
+                    <ul class="collapse list-unstyled {{ request()->is('seragam*') || request()->is('seragam-wa*') ? 'show' : '' }}" id="seragamSubmenu" style="padding-left: 20px;">
+                        <li class="{{ (request()->is('seragam') || request()->is('seragam/*/detail')) && !request()->is('seragam/konfirmasi') ? 'active' : '' }}">
                             <a href="{{ route('seragam.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Data Penjualan</a>
                         </li>
                         <li class="{{ request()->is('seragam-kas*') ? 'active' : '' }}">
                             <a href="{{ route('seragam.kas.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Buku Kas Seragam</a>
+                        </li>
+                        <li class="{{ request()->is('seragam-wa*') ? 'active' : '' }}">
+                            <a href="{{ route('seragam.wa.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Manajemen WA Seragam</a>
+                        </li>
+                        <li class="{{ request()->is('seragam-infografis*') ? 'active' : '' }}">
+                            <a href="{{ route('seragam.infografis.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Infografis Penjualan</a>
                         </li>
                     </ul>
                 </li>

@@ -22,7 +22,8 @@ class PenjualanSeragam extends Model
     protected $fillable = [
         'setting_id', 'nama_siswa', 'nisn', 'asal_smp', 'jalur_masuk',
         'jenis_kelamin', 'kelas', 'detail_seragam',
-        'beli_paket', 'is_pesan_online', 'pemesanan_online_at', 'total_tagihan_manual', 'payment_token', 'rencana_bayar', 'jadwal_pengukuran'
+        'beli_paket', 'is_pesan_online', 'pemesanan_online_at', 'total_tagihan_manual', 'payment_token', 'rencana_bayar', 'jadwal_pengukuran',
+        'status_wa_reminder', 'wa_reminder_sent_at', 'wa_reminder_error'
     ];
 
     protected $casts = [

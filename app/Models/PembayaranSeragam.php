@@ -20,7 +20,8 @@ class PembayaranSeragam extends Model
 
     protected $fillable = [
         'penjualan_seragam_id', 'jumlah_bayar', 'tanggal_bayar', 'waktu_bayar', 'keterangan',
-        'status', 'bukti_transfer', 'nominal_transfer'
+        'status', 'bukti_transfer', 'nominal_transfer',
+        'status_wa_konfirmasi', 'wa_konfirmasi_sent_at', 'wa_konfirmasi_error'
     ];
 
     protected $casts = [

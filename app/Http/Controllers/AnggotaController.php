@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Anggota;
 use App\Imports\AnggotaImport;
+use App\Exports\AnggotaExport;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -13,12 +14,17 @@ class AnggotaController extends Controller
     {
         $perPage = request('per_page', 10);
         $statusFilter = request('status_filter', 'aktif'); // default aktif
+        $search = request('search');
         
         $query = Anggota::query();
         if ($statusFilter == 'aktif') {
             $query->whereRaw("LOWER(status) = 'aktif'");
         } elseif ($statusFilter == 'nonaktif') {
             $query->whereRaw("LOWER(status) != 'aktif'");
+        }
+
+        if ($search) {
+            $query->where('nama_anggota', 'like', '%' . $search . '%');
         }
 
         $anggotas = $query->paginate($perPage)->withQueryString();
@@ -163,5 +169,15 @@ class AnggotaController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    public function exportExcel()
+    {
+        $statusFilter = request('status_filter', 'aktif');
+        $search = request('search');
+        
+        $filename = 'daftar_anggota_' . ($statusFilter == 'nonaktif' ? 'mantan_' : 'aktif_') . date('Ymd_His') . '.xlsx';
+        
+        return Excel::download(new AnggotaExport($statusFilter, $search), $filename);
     }
 }
