@@ -1234,7 +1234,119 @@
     </div>
 
     {{-- ============================================================ --}}
-    {{-- SLIDE 8: PENUTUP --}}
+    {{-- SLIDE 8: OTOMASI WHATSAPP --}}
+    {{-- ============================================================ --}}
+    <div class="slide geo-circles">
+        <div class="slide-accent-top"></div>
+        <div class="dot-pattern" style="bottom: 40px; right: 20px;"></div>
+        <div class="content-wrap">
+            <div class="section-badge"><i class="fa-brands fa-whatsapp"></i> Otomasi WA</div>
+            <div class="slide-title">Otomasi Notifikasi WhatsApp (Fonnte)</div>
+
+            <div class="row g-4 flex-grow-1 align-items-center">
+                <div class="col-6">
+                    <div class="ps-3">
+                        <div class="numbered-point">
+                            <div class="num"><i class="fa-solid fa-paper-plane" style="font-size: 11pt;"></i></div>
+                            <div class="num-text">
+                                <h4>Promosi & Penawaran Instan</h4>
+                                <p>Kirim undangan pemesanan seragam massal ke anak, orang tua, atau keduanya secara terjadwal.</p>
+                            </div>
+                        </div>
+                        <div class="numbered-point">
+                            <div class="num"><i class="fa-solid fa-bell" style="font-size: 11pt;"></i></div>
+                            <div class="num-text">
+                                <h4>Pengingat Tagihan Otomatis</h4>
+                                <p>Sistem memilah siswa belum lunas dan mengirimkan pesan tagihan dengan detail sisa hutang dan link bayar.</p>
+                            </div>
+                        </div>
+                        <div class="numbered-point">
+                            <div class="num"><i class="fa-solid fa-circle-check" style="font-size: 11pt;"></i></div>
+                            <div class="num-text">
+                                <h4>Konfirmasi Terima Pesanan</h4>
+                                <p>Seketika setelah pembayaran diverifikasi teller, siswa otomatis menerima notifikasi struk digital dan jadwal pengukuran.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="highlight-box" style="background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);">
+                        <h4><i class="fa-solid fa-bolt me-2"></i> Efektivitas Promosi Digital</h4>
+                        <p class="mb-0">Mengurangi beban cetak fisik, meningkatkan kecepatan respons wali murid, dan mendokumentasikan log pengiriman WA (Terkirim, Gagal, Belum Dikirim) secara langsung di dashboard admin.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide-footer">
+                <img src="{{ asset('images/logo.png') }}" alt="Logo" class="footer-logo">
+                <span>Presentasi Sistem Koperasi Budi Utama &copy; 2026</span>
+                <div class="page-num">08</div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ============================================================ --}}
+    {{-- SLIDE 9: INFOGRAFIS EKSEKUTIF --}}
+    {{-- ============================================================ --}}
+    <div class="slide geo-circles">
+        <div class="slide-accent-top"></div>
+        <div class="dot-pattern" style="top: 50px; left: 30px;"></div>
+        <div class="content-wrap">
+            <div class="section-badge"><i class="fa-solid fa-chart-pie"></i> Infografis</div>
+            <div class="slide-title">Executive Dashboard & Infografis</div>
+
+            <div class="row g-4 flex-grow-1 align-items-center">
+                <div class="col-6">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <div class="stat-chip">
+                                <div class="stat-number"><i class="fa-solid fa-chart-bar" style="font-size: 22pt;"></i></div>
+                                <div class="stat-label">Demografis & Jalur Masuk</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="stat-chip">
+                                <div class="stat-number"><i class="fa-solid fa-ruler-combined" style="font-size: 22pt;"></i></div>
+                                <div class="stat-label">Ukuran Seragam per Gender</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="stat-chip">
+                                <div class="stat-number"><i class="fa-solid fa-truck-ramp-box" style="font-size: 22pt;"></i></div>
+                                <div class="stat-label">Logistik & Ambil Seragam</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="stat-chip">
+                                <div class="stat-number"><i class="fa-solid fa-user-tie" style="font-size: 22pt;"></i></div>
+                                <div class="stat-label">Strategic Advisor Ketua</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="ps-3">
+                        <h3 class="card-title" style="font-size: 18pt;">Kendali Logistik & Produksi</h3>
+                        <p class="card-desc mb-3">Membantu Ketua Koperasi menganalisis kebutuhan seragam secara real-time berdasarkan data riil di lapangan.</p>
+                        <ul class="feature-list" style="font-size: 11.5pt;">
+                            <li><b>Tingkat Pelunasan Finansial</b> — Pantau sisa piutang, realisasi penerimaan, dan cashflow kas.</li>
+                            <li><b>Ukuran Paling Populer</b> — Deteksi demand ukuran seragam (S, M, L, XL, dst) terpopuler per gender untuk pemesanan konveksi yang presisi.</li>
+                            <li><b>Lacak Pengambilan Logistik</b> — Lacak seragam sudah dibagikan vs menumpuk di gudang.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide-footer">
+                <img src="{{ asset('images/logo.png') }}" alt="Logo" class="footer-logo">
+                <span>Presentasi Sistem Koperasi Budi Utama &copy; 2026</span>
+                <div class="page-num">09</div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ============================================================ --}}
+    {{-- SLIDE 10: PENUTUP --}}
     {{-- ============================================================ --}}
     <div class="slide slide-hero">
         <div class="grid-bg"></div>
