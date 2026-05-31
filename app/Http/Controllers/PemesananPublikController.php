@@ -128,12 +128,14 @@ class PemesananPublikController extends Controller
             ->where('status', 'pending')
             ->exists();
 
-        $latestRejected = PembayaranSeragam::where('penjualan_seragam_id', $siswa->id)
-            ->where('status', 'rejected')
+        // Ambil pembayaran paling baru untuk menentukan status peringatan penolakan
+        $latestPayment = PembayaranSeragam::where('penjualan_seragam_id', $siswa->id)
             ->orderBy('updated_at', 'desc')
             ->first();
 
-        $rejectedReason = $latestRejected ? $latestRejected->keterangan : null;
+        $rejectedReason = ($latestPayment && $latestPayment->status === 'rejected') 
+            ? $latestPayment->keterangan 
+            : null;
 
         return response()->json([
             'found' => true,
