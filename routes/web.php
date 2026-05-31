@@ -91,6 +91,39 @@ Route::get('/storage/{folder}/{filename}', function ($folder, $filename) {
     return response($file)->header('Content-Type', $type);
 })->where('folder', '[a-zA-Z0-9_\-]+')->where('filename', '[a-zA-Z0-9_\-\.]+');
 
+// Diagnostic Route to check file and database state on production
+Route::get('/diagnosis-bukti', function () {
+    $dir = storage_path('app/public/bukti_transfer_seragam');
+    $files = [];
+    if (file_exists($dir) && is_dir($dir)) {
+        $files = array_diff(scandir($dir), array('.', '..'));
+    }
+
+    try {
+        $payments = App\Models\PembayaranSeragam::with('penjualan')->get();
+        $dbRecords = [];
+        foreach ($payments as $p) {
+            $path = storage_path('app/public/' . $p->bukti_transfer);
+            $dbRecords[] = [
+                'id' => $p->id,
+                'siswa' => $p->penjualan->nama_siswa ?? 'N/A',
+                'bukti_in_db' => $p->bukti_transfer,
+                'file_exists_on_server' => file_exists($path) ? 'YA' : 'TIDAK',
+                'full_path' => $path
+            ];
+        }
+    } catch (\Throwable $e) {
+        return '<h3>Error DB:</h3><pre>' . $e->getMessage() . '</pre>';
+    }
+
+    return response()->json([
+        'directory_path' => $dir,
+        'directory_exists' => file_exists($dir) ? 'YA' : 'TIDAK',
+        'files_in_directory' => array_values($files),
+        'database_records' => $dbRecords
+    ]);
+});
+
 // Presentation Slide Deck (Printable to PDF)
 Route::get('/presentation', [\App\Http\Controllers\PresentationController::class, 'index'])->name('presentation');
 
