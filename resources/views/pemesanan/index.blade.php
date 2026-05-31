@@ -1316,6 +1316,10 @@ function formatRencanaBayar(input) {
     let val = input.value.replace(/[^0-9]/g, '');
     if (val) {
         rencanaBayarNominal = parseInt(val, 10);
+        if (currentData && currentData.tagihan && rencanaBayarNominal > currentData.tagihan.sisa) {
+            rencanaBayarNominal = currentData.tagihan.sisa;
+            alert('Nominal rencana bayar tidak boleh melebihi sisa yang harus dibayar (' + currentData.tagihan.sisa_format + ')');
+        }
         input.value = rencanaBayarNominal.toLocaleString('id-ID');
     } else {
         rencanaBayarNominal = 0;
@@ -1499,6 +1503,11 @@ function simpanNominalBaru() {
     const val = input.value.replace(/[^0-9]/g, '');
     if(!val || parseInt(val) < 10000) {
         alert('Nominal minimal Rp 10.000');
+        return;
+    }
+
+    if (currentData && currentData.tagihan && parseInt(val) > currentData.tagihan.sisa) {
+        alert('Nominal cicilan tidak boleh melebihi sisa yang harus dibayar (' + currentData.tagihan.sisa_format + ')');
         return;
     }
 

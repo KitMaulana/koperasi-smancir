@@ -107,6 +107,9 @@ class PemesananPublikController extends Controller
         
         // Use rencana_bayar if available, otherwise use sisaHutang
         $baseAmount = ($siswa->rencana_bayar > 0) ? $siswa->rencana_bayar : $sisaHutang;
+        if ($baseAmount > $sisaHutang) {
+            $baseAmount = $sisaHutang;
+        }
         $nominalTransfer = $baseAmount > 0 ? $this->getNominalTransfer($baseAmount, $nisn) : 0;
 
         // Get payment history
@@ -209,6 +212,10 @@ class PemesananPublikController extends Controller
             return response()->json(['error' => 'Siswa tidak ditemukan'], 404);
         }
 
+        if ($request->rencana_bayar > $setting->harga_paket) {
+            return response()->json(['error' => 'Rencana nominal pembayaran tidak boleh melebihi total harga paket (Rp ' . number_format($setting->harga_paket, 0, ',', '.') . ')'], 400);
+        }
+
         $siswa->update([
             'beli_paket' => true,
             'is_pesan_online' => true,
@@ -255,6 +262,13 @@ class PemesananPublikController extends Controller
             $jumlahBayarBersih = $request->nominal_transfer; // fallback
         }
 
+        $sisaHutang = $siswa->getSisaHutang();
+        if ($jumlahBayarBersih > $sisaHutang) {
+            return response()->json([
+                'error' => 'Nominal transfer bersih (Rp ' . number_format($jumlahBayarBersih, 0, ',', '.') . ') tidak boleh melebihi sisa tagihan Anda (Rp ' . number_format($sisaHutang, 0, ',', '.') . '). Silakan masukkan nominal yang sesuai.'
+            ], 400);
+        }
+
         $path = $request->file('bukti_transfer')->store('bukti_transfer_seragam', 'public');
 
         PembayaranSeragam::create([
@@ -288,6 +302,13 @@ class PemesananPublikController extends Controller
             ->first();
 
         if (!$siswa) return response()->json(['error' => 'Siswa tidak ditemukan'], 404);
+
+        $sisaHutang = $siswa->getSisaHutang();
+        if ($request->rencana_bayar > $sisaHutang) {
+            return response()->json([
+                'error' => 'Nominal rencana bayar tidak boleh melebihi sisa tagihan Anda (Rp ' . number_format($sisaHutang, 0, ',', '.') . ')'
+            ], 400);
+        }
 
         $siswa->update(['rencana_bayar' => $request->rencana_bayar]);
 
