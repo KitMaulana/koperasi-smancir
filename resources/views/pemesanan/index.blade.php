@@ -1011,7 +1011,7 @@ function renderSiswaFound(data) {
                 ` : ''}
     `;
 
-    if (s.jadwal_pengukuran) {
+    if (s.jadwal_pengukuran && !s.rejected_reason) {
         html += `
         <div class="card-glass" style="border: 2px solid #3b82f6; background: #eff6ff;">
             <div class="card-head" style="border-bottom: 1px solid #bfdbfe;">
