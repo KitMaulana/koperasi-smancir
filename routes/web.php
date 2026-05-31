@@ -48,6 +48,31 @@ Route::get('/jalankan-backfill-koperasi', function () {
     }
 });
 
+Route::get('/jalankan-link-storage', function () {
+    try {
+        $shortcut = public_path('storage');
+        if (is_link($shortcut)) {
+            return '<h3>Storage Link sudah berupa symbolic link!</h3><p>Folder public/storage sudah terhubung dengan benar.</p>';
+        }
+        if (file_exists($shortcut)) {
+            if (is_dir($shortcut)) {
+                $files = array_diff(scandir($shortcut), array('.', '..'));
+                if (empty($files)) {
+                    rmdir($shortcut);
+                } else {
+                    rename($shortcut, public_path('storage_old_' . time()));
+                }
+            } else {
+                unlink($shortcut);
+            }
+        }
+        \Illuminate\Support\Facades\Artisan::call('storage:link');
+        return '<h3>Berhasil menghubungkan folder storage!</h3><p>Folder public/storage kini telah sukses terhubung ke storage/app/public.</p>';
+    } catch (\Exception $e) {
+        return '<h3>Gagal menghubungkan folder storage:</h3><pre>' . $e->getMessage() . '</pre>';
+    }
+});
+
 // Presentation Slide Deck (Printable to PDF)
 Route::get('/presentation', [\App\Http\Controllers\PresentationController::class, 'index'])->name('presentation');
 
