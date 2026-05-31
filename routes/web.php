@@ -93,10 +93,28 @@ Route::get('/storage/{folder}/{filename}', function ($folder, $filename) {
 
 // Diagnostic Route to check file and database state on production
 Route::get('/diagnosis-bukti', function () {
-    $dir = storage_path('app/public/bukti_transfer_seragam');
-    $files = [];
-    if (file_exists($dir) && is_dir($dir)) {
-        $files = array_diff(scandir($dir), array('.', '..'));
+    $basePath = base_path();
+    $publicHtmlFiles = [];
+    if (file_exists($basePath) && is_dir($basePath)) {
+        $publicHtmlFiles = array_diff(scandir($basePath), array('.', '..'));
+    }
+
+    $storagePath = storage_path();
+    $storageFiles = [];
+    if (file_exists($storagePath) && is_dir($storagePath)) {
+        $storageFiles = array_diff(scandir($storagePath), array('.', '..'));
+    }
+
+    $appPublicFiles = [];
+    $appPublicPath = storage_path('app/public');
+    if (file_exists($appPublicPath) && is_dir($appPublicPath)) {
+        $appPublicFiles = array_diff(scandir($appPublicPath), array('.', '..'));
+    }
+
+    $buktiDir = storage_path('app/public/bukti_transfer_seragam');
+    $filesInBukti = [];
+    if (file_exists($buktiDir) && is_dir($buktiDir)) {
+        $filesInBukti = array_diff(scandir($buktiDir), array('.', '..'));
     }
 
     try {
@@ -117,9 +135,15 @@ Route::get('/diagnosis-bukti', function () {
     }
 
     return response()->json([
-        'directory_path' => $dir,
-        'directory_exists' => file_exists($dir) ? 'YA' : 'TIDAK',
-        'files_in_directory' => array_values($files),
+        'base_path' => $basePath,
+        'base_path_contents' => array_values($publicHtmlFiles),
+        'storage_path' => $storagePath,
+        'storage_path_contents' => array_values($storageFiles),
+        'app_public_path' => $appPublicPath,
+        'app_public_path_contents' => array_values($appPublicFiles),
+        'bukti_dir' => $buktiDir,
+        'bukti_dir_exists' => file_exists($buktiDir) ? 'YA' : 'TIDAK',
+        'files_in_bukti_dir' => array_values($filesInBukti),
         'database_records' => $dbRecords
     ]);
 });
