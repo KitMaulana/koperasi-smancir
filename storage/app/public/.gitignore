@@ -1,2 +1,5 @@
 *
 !.gitignore
+!bukti_transfer_seragam/
+bukti_transfer_seragam/*
+!bukti_transfer_seragam/.gitkeep
