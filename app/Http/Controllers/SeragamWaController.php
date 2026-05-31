@@ -122,9 +122,13 @@ class SeragamWaController extends Controller
             }
         }
 
-        // Also get verified payments that haven't received confirmation WA (or all verified payments for convenience)
+        // Also get verified payments that haven't received confirmation WA
         $verifiedPaymentsQuery = PembayaranSeragam::with('penjualan.setting')
-            ->where('status', 'verified');
+            ->where('status', 'verified')
+            ->where(function($q) {
+                $q->whereNull('status_wa_konfirmasi')
+                  ->orWhere('status_wa_konfirmasi', '!=', 'terkirim');
+            });
 
         if ($selectedSettingId) {
             $verifiedPaymentsQuery->whereHas('penjualan', function($q) use ($selectedSettingId) {
@@ -132,11 +136,42 @@ class SeragamWaController extends Controller
             });
         }
 
-        $verifiedPayments = $verifiedPaymentsQuery->orderBy('updated_at', 'desc')
-            ->take(50)
-            ->get();
+        $verifiedPayments = $verifiedPaymentsQuery->orderBy('updated_at', 'desc')->get();
 
         foreach ($verifiedPayments as $payment) {
+            if ($payment->penjualan) {
+                $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")
+                    ->where('setting_id', $selectedSettingId)
+                    ->first()
+                    ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")->first();
+                    
+                $waAnak = $match ? $match->no_wa_anak : null;
+                $waOrtu = $match ? $match->no_wa_ortu : null;
+
+                if (!$waAnak) {
+                    $memberMatch = Anggota::where('nama_anggota', 'like', "%{$payment->penjualan->nama_siswa}%")->first();
+                    $waAnak = $memberMatch ? $memberMatch->no_hp : null;
+                }
+
+                $payment->wa_anak = $waAnak;
+                $payment->wa_ortu = $waOrtu;
+            }
+        }
+
+        // Section 3: Verified and already received confirmation WA
+        $confirmedPaymentsQuery = PembayaranSeragam::with('penjualan.setting')
+            ->where('status', 'verified')
+            ->where('status_wa_konfirmasi', 'terkirim');
+
+        if ($selectedSettingId) {
+            $confirmedPaymentsQuery->whereHas('penjualan', function($q) use ($selectedSettingId) {
+                $q->where('setting_id', $selectedSettingId);
+            });
+        }
+
+        $confirmedPayments = $confirmedPaymentsQuery->orderBy('updated_at', 'desc')->get();
+
+        foreach ($confirmedPayments as $payment) {
             if ($payment->penjualan) {
                 $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")
                     ->where('setting_id', $selectedSettingId)
@@ -167,6 +202,7 @@ class SeragamWaController extends Controller
             'belumBayarList', 
             'pendingPayments', 
             'verifiedPayments',
+            'confirmedPayments',
             'search', 
             'activeYearSetting',
             'tahunPelajarans',
@@ -564,12 +600,101 @@ class SeragamWaController extends Controller
     /**
      * Reject payment.
      */
-    public function tolakPembayaran($id)
+    public function tolakPembayaran(Request $request, $id)
     {
         $pembayaran = PembayaranSeragam::findOrFail($id);
-        $pembayaran->update(['status' => 'rejected']);
+        
+        $request->validate([
+            'alasan' => 'required|string|max:255'
+        ]);
 
-        return back()->with('success', 'Pembayaran berhasil ditolak.');
+        $pembayaran->update([
+            'status' => 'rejected',
+            'keterangan' => $request->alasan
+        ]);
+
+        $waStatus = '';
+        if ($request->boolean('kirim_wa')) {
+            $p = $pembayaran->penjualan;
+            if ($p) {
+                // Match phone numbers
+                $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$p->nama_siswa}%")->first();
+                $waAnak = $match ? $match->no_wa_anak : null;
+                $waOrtu = $match ? $match->no_wa_ortu : null;
+
+                if (!$waAnak) {
+                    $memberMatch = Anggota::where('nama_anggota', 'like', "%{$p->nama_siswa}%")->first();
+                    $waAnak = $memberMatch ? $memberMatch->no_hp : null;
+                }
+
+                $targets = [];
+                if (!empty($waAnak)) {
+                    $targets[] = $waAnak;
+                }
+                if (!empty($waOrtu)) {
+                    $targets[] = $waOrtu;
+                }
+
+                if (!empty($targets)) {
+                    $settings = SeragamWaSetting::getSettings();
+                    $template = $settings->template_penolakan ?? "Yth. Wali Murid / Siswa {nama},\n\nPembayaran seragam Anda sebesar {nominal} terpaksa kami tolak dengan alasan:\n\"{alasan}\"\n\nSilakan lakukan konfirmasi ulang dengan mengunggah bukti transfer yang valid melalui portal pemesanan online.\n\nTerima kasih,\nKoperasi Budi Utama";
+
+                    // Parse template
+                    $pesan = $template;
+                    $pesan = str_replace('{nama}', $p->nama_siswa, $pesan);
+                    $pesan = str_replace('{nominal}', 'Rp ' . number_format($pembayaran->nominal_transfer ?? $pembayaran->jumlah_bayar, 0, ',', '.'), $pesan);
+                    $pesan = str_replace('{alasan}', $request->alasan, $pesan);
+
+                    $sentCount = 0;
+                    $errors = [];
+                    foreach ($targets as $target) {
+                        $result = \App\Services\WhatsAppService::send($target, $pesan);
+                        if ($result['success']) {
+                            $sentCount++;
+                        } else {
+                            $errors[] = $result['response'];
+                        }
+                    }
+
+                    if ($sentCount > 0) {
+                        $pembayaran->update([
+                            'status_wa_konfirmasi' => 'terkirim',
+                            'wa_konfirmasi_sent_at' => now(),
+                            'wa_konfirmasi_error' => null,
+                        ]);
+                        $waStatus = ' dan notifikasi WhatsApp berhasil dikirim ke ' . $sentCount . ' nomor';
+                    } else {
+                        $errorMessage = implode(' | ', $errors);
+                        $pembayaran->update([
+                            'status_wa_konfirmasi' => 'gagal',
+                            'wa_konfirmasi_sent_at' => now(),
+                            'wa_konfirmasi_error' => $errorMessage,
+                        ]);
+                        $waStatus = ' namun gagal mengirim WhatsApp: ' . $errorMessage;
+                    }
+                } else {
+                    $waStatus = ' namun tidak ada nomor WhatsApp terdaftar untuk mengirim notifikasi';
+                }
+            }
+        }
+
+        return back()->with('success', 'Pembayaran berhasil ditolak dengan alasan: "' . $request->alasan . '"' . $waStatus . '.');
+    }
+
+    /**
+     * Cancel payment verification.
+     */
+    public function batalVerifikasi($id)
+    {
+        $pembayaran = PembayaranSeragam::findOrFail($id);
+        $pembayaran->update([
+            'status' => 'pending',
+            'status_wa_konfirmasi' => 'belum_dikirim',
+            'wa_konfirmasi_sent_at' => null,
+            'wa_konfirmasi_error' => null
+        ]);
+
+        return back()->with('success', 'Verifikasi pembayaran berhasil dibatalkan dan kembali ke status Menunggu Verifikasi.')->with('tab', 'konfirmasi');
     }
 
     /**

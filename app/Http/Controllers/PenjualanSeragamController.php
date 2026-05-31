@@ -476,12 +476,20 @@ class PenjualanSeragamController extends Controller
     /**
      * Tolak pembayaran pending
      */
-    public function tolakPembayaran($id)
+    public function tolakPembayaran(Request $request, $id)
     {
         $pembayaran = PembayaranSeragam::findOrFail($id);
-        $pembayaran->update(['status' => 'rejected']);
+        
+        $request->validate([
+            'alasan' => 'required|string|max:255'
+        ]);
 
-        return back()->with('success', 'Pembayaran ditolak.');
+        $pembayaran->update([
+            'status' => 'rejected',
+            'keterangan' => $request->alasan
+        ]);
+
+        return back()->with('success', 'Pembayaran ditolak dengan alasan: ' . $request->alasan);
     }
 
     /**

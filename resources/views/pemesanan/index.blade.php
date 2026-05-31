@@ -1191,6 +1191,19 @@ function renderSiswaFound(data) {
                                 <span style="font-weight: 600;">Pembayaran sedang menunggu verifikasi admin.</span>
                             </div>
                         ` : `
+                            ${s.rejected_reason ? `
+                                <div class="alert alert-danger mb-4" style="font-size: 13px; text-align: left; border-radius: 12px; border: 1px solid #FECACA; background: #FEF2F2; color: #991B1B; padding: 16px;">
+                                    <div style="display: flex; gap: 10px; align-items: start;">
+                                        <i class="fa-solid fa-circle-xmark" style="font-size: 20px; color: #DC2626; margin-top: 2px;"></i>
+                                        <div>
+                                            <span style="font-weight: 800; font-size: 14px; display: block; margin-bottom: 4px; color: #DC2626;">PEMBAYARAN SEBELUMNYA DITOLAK</span>
+                                            <span style="font-weight: 600;">Alasan:</span>
+                                            <p style="margin: 4px 0 0; font-weight: 700; color: #B91C1C;">"${s.rejected_reason}"</p>
+                                            <span style="display: block; margin-top: 8px; font-size: 11px; opacity: 0.9;">Silakan upload ulang bukti transfer yang benar di bawah ini.</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ` : ''}
                             <div style="font-size: 13px; color: var(--gray); font-weight: 700;">TOTAL YANG HARUS DITRANSFER:</div>
                             <div style="font-size: 28px; font-weight: 900; color: var(--primary); margin: 4px 0;" id="displayNominalTransfer">${tr.nominal_transfer_format}</div>
                             <div style="font-size: 11px; background: #FFFBEB; border: 1px dashed #F59E0B; padding: 8px; border-radius: 8px; color: #D97706; display: inline-block; width: 100%; margin-bottom: 12px; text-align: center;">
@@ -1281,7 +1294,7 @@ function renderSiswaFound(data) {
                         ${p.status === 'verified' 
                             ? `<span class="badge bg-success mt-1" style="font-size: 10px;">SUDAH DIKONFIRMASI ADMIN</span>` 
                             : (p.status === 'rejected' 
-                                ? `<span class="badge bg-danger mt-1" style="font-size: 10px;">DITOLAK OLEH ADMIN</span>`
+                                ? `<span class="badge bg-danger mt-1" style="font-size: 10px;">DITOLAK OLEH ADMIN</span><div style="font-size: 11px; color: #dc2626; font-weight: 700; margin-top: 4px;"><i class="fa-solid fa-circle-exclamation me-1"></i>Alasan: "${p.keterangan}"</div>`
                                 : `<span class="badge bg-warning text-dark mt-1" style="font-size: 10px;">MENUNGGU KONFIRMASI ADMIN</span>`)}
                     </div>
                     <div style="text-align: right;">

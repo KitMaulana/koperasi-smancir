@@ -480,12 +480,9 @@
                                     <button type="button" class="btn btn-sm btn-success fw-bold d-inline-block py-1" onclick="showVerifikasiModal({{ $payment->id }}, '{{ $payment->penjualan->nama_siswa ?? '-' }}')">
                                         <i class="fa-solid fa-check me-1"></i> Terima Pesanan
                                     </button>
-                                    <form action="{{ route('seragam.konfirmasi.tolak', $payment->id) }}" method="POST" class="d-inline-block ms-1">
-                                        @csrf
-                                        <button type="submit" class="btn btn-sm btn-danger fw-bold py-1" onclick="return confirm('Tolak pembayaran ini?')">
-                                            <i class="fa-solid fa-times me-1"></i> Tolak
-                                        </button>
-                                    </form>
+                                    <button type="button" class="btn btn-sm btn-danger fw-bold py-1 ms-1" onclick="showTolakModal({{ $payment->id }}, '{{ $payment->penjualan->nama_siswa ?? '-' }}')">
+                                        <i class="fa-solid fa-times me-1"></i> Tolak
+                                    </button>
                                 </td>
                             </tr>
                             @empty
@@ -557,20 +554,93 @@
                                     @endif
                                 </td>
                                 <td class="text-center">
-                                    @if($vp->wa_anak || $vp->wa_ortu)
-                                        <button type="button" class="btn btn-success btn-sm fw-bold" onclick="kirimKonfirmasiInstan({{ $vp->id }})">
-                                            <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA Terima
-                                        </button>
-                                    @else
-                                        <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="quickMapSiswa('{{ $vp->penjualan->nama_siswa ?? '' }}', '{{ $vp->penjualan->jalur_masuk ?? '' }}')">
-                                            <i class="fa-solid fa-link me-1"></i> Petakan & Kirim
-                                        </button>
-                                    @endif
+                                    <div class="d-flex flex-column gap-1 align-items-center" style="max-width: 150px; margin: 0 auto;">
+                                        @if($vp->wa_anak || $vp->wa_ortu)
+                                            <button type="button" class="btn btn-success btn-sm fw-bold w-100" onclick="kirimKonfirmasiInstan({{ $vp->id }})">
+                                                <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA Terima
+                                            </button>
+                                        @else
+                                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold w-100" onclick="quickMapSiswa('{{ $vp->penjualan->nama_siswa ?? '' }}', '{{ $vp->penjualan->jalur_masuk ?? '' }}')">
+                                                <i class="fa-solid fa-link me-1"></i> Petakan & Kirim
+                                            </button>
+                                        @endif
+                                        
+                                        <form action="{{ route('seragam.konfirmasi.batal_verifikasi', $vp->id) }}" method="POST" class="w-100" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan verifikasi pembayaran untuk {{ $vp->penjualan->nama_siswa ?? '' }}?')">
+                                            @csrf
+                                            <button type="submit" class="btn btn-outline-danger btn-sm fw-bold w-100" style="font-size: 11px;">
+                                                <i class="fa-solid fa-rotate-left me-1"></i> Batal Verifikasi
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                             @empty
                             <tr>
                                 <td colspan="8" class="text-center py-5 text-muted">Belum ada pembayaran yang diverifikasi.</td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- SECTION 3: CONFIRMED ORDERS SECTION --}}
+                <div class="mb-4 pt-3">
+                    <h5 class="fw-bold mb-1 text-primary"><i class="fa-solid fa-check-double me-2"></i>3. Pembayaran Selesai & Terkonfirmasi WA</h5>
+                    <p class="text-muted mb-0" style="font-size: 12px;">Daftar pembayaran yang sudah diverifikasi dan sukses dikirimi pesan konfirmasi WA</p>
+                </div>
+
+                <div class="table-responsive rounded shadow-sm border mb-4">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr style="font-size: 12px;">
+                                <th class="text-center" width="50">NO</th>
+                                <th>NAMA SISWA</th>
+                                <th class="text-center">TGL VERIFIKASI</th>
+                                <th class="text-end">NOMINAL</th>
+                                <th>JADWAL PENGUKURAN</th>
+                                <th>WHATSAPP TERPASANG</th>
+                                <th class="text-center">STATUS WA</th>
+                                <th class="text-center" width="180">AKSI</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($confirmedPayments as $index => $cp)
+                            <tr style="font-size: 13px;">
+                                <td class="text-center">{{ $index + 1 }}</td>
+                                <td>
+                                    <div class="fw-bold text-dark">{{ $cp->penjualan->nama_siswa ?? '-' }}</div>
+                                    <div class="text-muted" style="font-size: 11px;">NISN: {{ $cp->penjualan->nisn ?? '-' }}</div>
+                                </td>
+                                <td class="text-center">{{ $cp->updated_at ? $cp->updated_at->format('d/m/Y H:i') : '-' }}</td>
+                                <td class="text-end fw-bold text-success">Rp {{ number_format($cp->jumlah_bayar, 0, ',', '.') }}</td>
+                                <td class="text-secondary" style="font-size: 12px;">{{ $cp->penjualan->jadwal_pengukuran ?: 'Belum diisi' }}</td>
+                                <td>
+                                    @if($cp->wa_anak || $cp->wa_ortu)
+                                        <small class="d-block text-success">
+                                            @if($cp->wa_anak) <div><i class="fa-brands fa-whatsapp"></i> Anak: +{{ $cp->wa_anak }}</div> @endif
+                                            @if($cp->wa_ortu) <div><i class="fa-brands fa-whatsapp"></i> Ortu: +{{ $cp->wa_ortu }}</div> @endif
+                                        </small>
+                                    @else
+                                        <span class="text-danger fst-italic" style="font-size: 11px;">Belum dipetakan</span>
+                                    @endif
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" title="Terkirim pada: {{ $cp->wa_konfirmasi_sent_at }}">
+                                        <i class="fa-solid fa-circle-check me-1"></i> Terkirim
+                                    </span>
+                                </td>
+                                <td class="text-center">
+                                    <form action="{{ route('seragam.konfirmasi.batal_verifikasi', $cp->id) }}" method="POST" class="d-inline-block" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan verifikasi pembayaran untuk {{ $cp->penjualan->nama_siswa ?? '' }}? Status akan kembali menjadi Menunggu Verifikasi.')">
+                                        @csrf
+                                        <button type="submit" class="btn btn-outline-danger btn-sm fw-bold">
+                                            <i class="fa-solid fa-rotate-left me-1"></i> Batal Verifikasi
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            @empty
+                            <tr>
+                                <td colspan="8" class="text-center py-5 text-muted">Belum ada pembayaran terkonfirmasi WA.</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -597,6 +667,7 @@
                                     <span class="badge bg-white text-dark border">{tagihan} <small class="text-muted">(Total target tagihan)</small></span>
                                     <span class="badge bg-white text-dark border">{jadwal_pengukuran} <small class="text-muted">(Jadwal pengukuran baju)</small></span>
                                     <span class="badge bg-white text-dark border">{link} <small class="text-muted">(Link portal pemesanan online)</small></span>
+                                    <span class="badge bg-white text-dark border">{alasan} <small class="text-muted">(Alasan penolakan pembayaran)</small></span>
                                 </div>
                             </div>
                         </div>
@@ -617,6 +688,12 @@
                             <label class="form-label fw-bold"><i class="fa-solid fa-check-double text-success me-1"></i>3. Templat Penerimaan / Konfirmasi Pesanan (Menu 4)</label>
                             <textarea class="form-control" name="template_konfirmasi" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_konfirmasi }}</textarea>
                             <div class="form-text" style="font-size: 11px;">Dikirimkan secara instan jika admin memverifikasi pembayaran bukti transfer seragam.</div>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold"><i class="fa-solid fa-circle-xmark text-danger me-1"></i>4. Templat Pesan Penolakan Pembayaran (Menu 4 - Tolak)</label>
+                            <textarea class="form-control" name="template_penolakan" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_penolakan }}</textarea>
+                            <div class="form-text" style="font-size: 11px;">Dikirimkan secara instan jika admin menolak konfirmasi pembayaran seragam dan mencentang kirim WA.</div>
                         </div>
 
                         <div class="col-md-12 text-end pt-3">
@@ -813,6 +890,41 @@
                 <div class="modal-footer bg-light border-0">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-success fw-bold"><i class="fa-solid fa-check me-1"></i> Verifikasi Pembayaran</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- Modal Tolak Pembayaran (Tab 4) --}}
+<div class="modal fade" id="modalTolak" tabindex="-1" aria-hidden="true" style="font-family: 'Nunito', sans-serif;">
+    <div class="modal-dialog">
+        <form id="formTolak" method="POST">
+            @csrf
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-circle-xmark me-2"></i>Tolak Pembayaran Seragam</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <p class="mb-1" style="font-size:13px;">Anda akan menolak pembayaran bukti transfer untuk <strong id="tolakNamaSiswa" class="text-danger"></strong>.</p>
+                        <p class="text-muted" style="font-size:12px;">Siswa akan dapat melihat alasan penolakan ini saat mengecek status di portal pemesanan online.</p>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Alasan Penolakan (Wajib)</label>
+                        <textarea class="form-control" name="alasan" required rows="3" placeholder="Contoh: Bukti transfer tidak jelas / nominal transfer tidak sesuai"></textarea>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="kirim_wa" id="tolakKirimWa" value="1" checked>
+                        <label class="form-check-input-label fw-bold" for="tolakKirimWa">
+                            <i class="fa-brands fa-whatsapp text-success me-1"></i> Kirim Notifikasi WhatsApp Penolakan ke Siswa
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-danger fw-bold"><i class="fa-solid fa-times me-1"></i> Tolak Pembayaran</button>
                 </div>
             </div>
         </form>
@@ -1069,6 +1181,12 @@ function showVerifikasiModal(id, nama) {
     document.getElementById('verifikasiNamaSiswa').textContent = nama;
     document.getElementById('formVerifikasi').action = '/seragam-wa/konfirmasi/' + id + '/verifikasi';
     new bootstrap.Modal(document.getElementById('modalVerifikasi')).show();
+}
+
+function showTolakModal(id, nama) {
+    document.getElementById('tolakNamaSiswa').textContent = nama;
+    document.getElementById('formTolak').action = '/seragam-wa/konfirmasi/' + id + '/tolak';
+    new bootstrap.Modal(document.getElementById('modalTolak')).show();
 }
 
 function kirimKonfirmasiInstan(pembayaranId) {

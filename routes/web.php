@@ -384,6 +384,7 @@ Route::middleware('auth')->group(function () {
     })->name('seragam.konfirmasi.index');
     Route::post('/seragam-wa/konfirmasi/{id}/verifikasi', [\App\Http\Controllers\SeragamWaController::class, 'verifikasiPembayaran'])->name('seragam.konfirmasi.verifikasi');
     Route::post('/seragam-wa/konfirmasi/{id}/tolak', [\App\Http\Controllers\SeragamWaController::class, 'tolakPembayaran'])->name('seragam.konfirmasi.tolak');
+    Route::post('/seragam-wa/konfirmasi/{id}/batal-verifikasi', [\App\Http\Controllers\SeragamWaController::class, 'batalVerifikasi'])->name('seragam.konfirmasi.batal_verifikasi');
     Route::post('/seragam/setting', [\App\Http\Controllers\PenjualanSeragamController::class, 'storeSetting'])->name('seragam.setting.store');
     Route::put('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'updateSetting'])->name('seragam.setting.update');
     Route::delete('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'destroySetting'])->name('seragam.setting.destroy');

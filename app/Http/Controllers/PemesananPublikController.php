@@ -128,6 +128,13 @@ class PemesananPublikController extends Controller
             ->where('status', 'pending')
             ->exists();
 
+        $latestRejected = PembayaranSeragam::where('penjualan_seragam_id', $siswa->id)
+            ->where('status', 'rejected')
+            ->orderBy('updated_at', 'desc')
+            ->first();
+
+        $rejectedReason = $latestRejected ? $latestRejected->keterangan : null;
+
         return response()->json([
             'found' => true,
             'siswa' => [
@@ -142,6 +149,7 @@ class PemesananPublikController extends Controller
                 'is_pesan_online' => $effectivelyOrdered,
                 'jadwal_pengukuran' => $siswa->jadwal_pengukuran,
                 'has_pending' => $hasPending,
+                'rejected_reason' => $rejectedReason,
                 'rencana_bayar' => $siswa->rencana_bayar,
             ],
             'tagihan' => [
