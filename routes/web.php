@@ -68,8 +68,8 @@ Route::get('/jalankan-link-storage', function () {
         }
         \Illuminate\Support\Facades\Artisan::call('storage:link');
         return '<h3>Berhasil menghubungkan folder storage!</h3><p>Folder public/storage kini telah sukses terhubung ke storage/app/public.</p>';
-    } catch (\Exception $e) {
-        return '<h3>Gagal menghubungkan folder storage:</h3><pre>' . $e->getMessage() . '</pre>';
+    } catch (\Throwable $e) {
+        return '<h3>Gagal menghubungkan folder storage:</h3><pre>' . $e->getMessage() . '</pre><pre>' . $e->getTraceAsString() . '</pre>';
     }
 });
 
