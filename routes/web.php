@@ -50,10 +50,13 @@ Route::get('/jalankan-backfill-koperasi', function () {
 
 Route::get('/jalankan-link-storage', function () {
     try {
+        $target = storage_path('app/public');
         $shortcut = public_path('storage');
+
         if (is_link($shortcut)) {
             return '<h3>Storage Link sudah berupa symbolic link!</h3><p>Folder public/storage sudah terhubung dengan benar.</p>';
         }
+
         if (file_exists($shortcut)) {
             if (is_dir($shortcut)) {
                 $files = array_diff(scandir($shortcut), array('.', '..'));
@@ -66,12 +69,27 @@ Route::get('/jalankan-link-storage', function () {
                 unlink($shortcut);
             }
         }
-        \Illuminate\Support\Facades\Artisan::call('storage:link');
-        return '<h3>Berhasil menghubungkan folder storage!</h3><p>Folder public/storage kini telah sukses terhubung ke storage/app/public.</p>';
+
+        if (function_exists('symlink') && @symlink($target, $shortcut)) {
+            return '<h3>Berhasil menghubungkan folder storage via PHP symlink()!</h3><p>Folder public/storage kini telah sukses terhubung ke storage/app/public.</p>';
+        }
+
+        return '<h3>Fungsi symlink() dinonaktifkan oleh Hostinger Anda.</h3><p><strong>Kabar baik!</strong> Saya telah menyiapkan rute cadangan (Fallback Route). Silakan hapus file atau folder kosong bernama <strong><code>public/storage</code></strong> di File Manager Hostinger agar Laravel dapat menyajikan berkas gambar Anda secara otomatis dan aman!</p>';
     } catch (\Throwable $e) {
-        return '<h3>Gagal menghubungkan folder storage:</h3><pre>' . $e->getMessage() . '</pre><pre>' . $e->getTraceAsString() . '</pre>';
+        return '<h3>Gagal menghubungkan folder storage:</h3><pre>' . $e->getMessage() . '</pre>';
     }
 });
+
+// Fallback Route untuk menyajikan berkas storage jika symlink dinonaktifkan di shared hosting
+Route::get('/storage/{folder}/{filename}', function ($folder, $filename) {
+    $path = storage_path('app/public/' . $folder . '/' . $filename);
+    if (!file_exists($path)) {
+        abort(404);
+    }
+    $file = file_get_contents($path);
+    $type = mime_content_type($path);
+    return response($file)->header('Content-Type', $type);
+})->where('folder', '[a-zA-Z0-9_\-]+')->where('filename', '[a-zA-Z0-9_\-\.]+');
 
 // Presentation Slide Deck (Printable to PDF)
 Route::get('/presentation', [\App\Http\Controllers\PresentationController::class, 'index'])->name('presentation');
