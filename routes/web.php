@@ -458,6 +458,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/closing', [\App\Http\Controllers\AccountingController::class, 'closePeriod'])->name('accounting.closing.store');
         Route::delete('/closing/{id}', [\App\Http\Controllers\AccountingController::class, 'reopenPeriod'])->name('accounting.closing.reopen');
 
+        // Laporan Keuangan Keseluruhan
+        Route::get('/laporan-keseluruhan', [\App\Http\Controllers\AccountingController::class, 'laporanKeseluruhan'])->name('accounting.laporan_keseluruhan');
+        Route::get('/laporan-keseluruhan/export', [\App\Http\Controllers\AccountingController::class, 'laporanKeseluruhanExport'])->name('accounting.laporan_keseluruhan.export');
+
+        // Kalkulator Pajak Koperasi
+        Route::get('/tax-calculator', [\App\Http\Controllers\AccountingController::class, 'taxCalculator'])->name('accounting.tax_calculator');
+        Route::get('/tax-calculator/export', [\App\Http\Controllers\AccountingController::class, 'taxCalculatorExport'])->name('accounting.tax_calculator.export');
+
+        // Chart of Accounts (Daftar Akun)
+        Route::resource('/accounts', \App\Http\Controllers\AccountingAccountController::class)->names([
+            'index' => 'accounting.accounts.index',
+            'store' => 'accounting.accounts.store',
+            'update' => 'accounting.accounts.update',
+            'destroy' => 'accounting.accounts.destroy',
+        ]);
+
         // Exports
         Route::get('/jurnal/export', [\App\Http\Controllers\AccountingController::class, 'jurnalExport'])->name('accounting.jurnal.export');
         Route::get('/buku-besar/export', [\App\Http\Controllers\AccountingController::class, 'bukuBesarExport'])->name('accounting.buku_besar.export');
@@ -485,5 +501,11 @@ Route::middleware('auth')->group(function () {
         Route::delete('/angsuran/{id}', [PinjamanController::class, 'destroyAngsuran'])->name('pinjaman.angsuran.delete');
         Route::get('/pdf/{id}', [PinjamanController::class, 'pdf'])->name('pinjaman.pdf');
     });
-    // Route::resource('pinjaman', PinjamanController::class);
+
+    // Surat Perintah Membayar (SPM)
+    Route::get('/spm', [\App\Http\Controllers\SpmController::class, 'index'])->name('spm.index');
+    Route::post('/spm', [\App\Http\Controllers\SpmController::class, 'store'])->name('spm.store');
+    Route::post('/spm/{spm}/approve', [\App\Http\Controllers\SpmController::class, 'approve'])->name('spm.approve');
+    Route::post('/spm/{spm}/reject', [\App\Http\Controllers\SpmController::class, 'reject'])->name('spm.reject');
+    Route::get('/spm/{spm}/print', [\App\Http\Controllers\SpmController::class, 'printPdf'])->name('spm.print');
 });

@@ -10,6 +10,8 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Google Fonts: Nunito -->
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         body {
             font-family: 'Nunito', sans-serif;
@@ -59,6 +61,11 @@
         }
         .btn-primary:hover {
             background-color: #0b5ed7;
+        }
+        .input-group:focus-within .form-control,
+        .input-group:focus-within .input-group-text {
+            border-color: #86b7fe;
+            box-shadow: none;
         }
     </style>
 </head>
@@ -117,7 +124,12 @@
                             </div>
                             <div class="mb-4">
                                 <label class="form-label" style="font-size: 14px; font-weight: 600;">Password</label>
-                                <input type="password" class="form-control" name="password" placeholder="Masukkan password Anda" required>
+                                <div class="input-group">
+                                    <input type="password" class="form-control border-end-0" id="password" name="password" placeholder="Masukkan password Anda" required style="border-top-right-radius: 0; border-bottom-right-radius: 0;">
+                                    <span class="input-group-text bg-white border-start-0" id="togglePassword" style="cursor: pointer; border-top-right-radius: 8px; border-bottom-right-radius: 8px; border-color: #dee2e6;">
+                                        <i class="fa-solid fa-eye-slash text-secondary" id="toggleIcon"></i>
+                                    </span>
+                                </div>
                             </div>
                             <button type="submit" class="btn btn-primary w-100">Login ke Dashboard</button>
                         </form>
@@ -127,5 +139,27 @@
         </div>
     </div>
 
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const togglePassword = document.getElementById('togglePassword');
+            const passwordInput = document.getElementById('password');
+            const toggleIcon = document.getElementById('toggleIcon');
+
+            if (togglePassword && passwordInput && toggleIcon) {
+                togglePassword.addEventListener('click', function () {
+                    const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+                    passwordInput.setAttribute('type', type);
+                    
+                    if (type === 'password') {
+                        toggleIcon.classList.remove('fa-eye');
+                        toggleIcon.classList.add('fa-eye-slash');
+                    } else {
+                        toggleIcon.classList.remove('fa-eye-slash');
+                        toggleIcon.classList.add('fa-eye');
+                    }
+                });
+            }
+        });
+    </script>
 </body>
 </html>

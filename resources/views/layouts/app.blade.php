@@ -336,6 +336,7 @@
                 </li>
                 @endif
                 
+                @php $menuLanjutanHeaderPrinted = false; @endphp
                 @if(auth()->check() && in_array(auth()->user()->role, ['admin', 'admin_tabsis']))
                 <li class="menu-heading mt-3">Tabungan Siswa</li>
                 <li class="{{ request()->is('simpanan-siswa*') ? 'active' : '' }}">
@@ -352,12 +353,17 @@
                         <i class="fa-solid fa-book-journal-whills"></i> Jurnal Umum
                     </a>
                 </li>
+                <li class="{{ request()->is('accounting/accounts*') ? 'active' : '' }}">
+                    <a href="{{ route('accounting.accounts.index') }}">
+                        <i class="fa-solid fa-list-check"></i> Daftar Akun (COA)
+                    </a>
+                </li>
                 <li class="{{ request()->is('accounting/saldo-awal*') ? 'active' : '' }}">
                     <a href="{{ route('accounting.saldo_awal') }}">
                         <i class="fa-solid fa-file-invoice-dollar"></i> Saldo Awal
                     </a>
                 </li>
-                <li class="{{ request()->is('accounting/buku-besar*') ? 'active' : '' }}">
+                <li class="{{ request()->is('accounting/buku-besar*') && !request()->is('accounting/buku-besar-pembantu*') ? 'active' : '' }}">
                     <a href="{{ url('accounting/buku-besar') }}">
                         <i class="fa-solid fa-book-open"></i> Buku Besar
                     </a>
@@ -366,7 +372,9 @@
                     <a href="#laporanSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle collapsed">
                         <i class="fa-solid fa-chart-pie"></i> Laporan Keuangan
                     </a>
-                    <ul class="collapse list-unstyled {{ request()->is('accounting/neraca-lajur') || request()->is('accounting/neraca-saldo') || request()->is('accounting/shu') || request()->is('accounting/ekuitas') || request()->is('accounting/neraca') || request()->is('accounting/neraca-komparatif') || request()->is('accounting/buku-besar-pembantu') ? 'show' : '' }}" id="laporanSubmenu" style="padding-left: 20px;">
+                    <ul class="collapse list-unstyled {{ request()->is('accounting/tax-calculator*') || request()->is('accounting/laporan-keseluruhan*') || request()->is('accounting/neraca-lajur') || request()->is('accounting/neraca-saldo') || request()->is('accounting/shu') || request()->is('accounting/ekuitas') || request()->is('accounting/neraca') || request()->is('accounting/neraca-komparatif') || request()->is('accounting/buku-besar-pembantu') ? 'show' : '' }}" id="laporanSubmenu" style="padding-left: 20px;">
+                        <li class="{{ request()->is('accounting/laporan-keseluruhan*') ? 'active' : '' }}"><a href="{{ route('accounting.laporan_keseluruhan') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Laporan Keseluruhan</a></li>
+                        <li class="{{ request()->is('accounting/tax-calculator*') ? 'active' : '' }}"><a href="{{ route('accounting.tax_calculator') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Kalkulator Pajak</a></li>
                         <li class="{{ request()->is('accounting/neraca-lajur') ? 'active' : '' }}"><a href="{{ url('accounting/neraca-lajur') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Neraca Lajur</a></li>
                         <li class="{{ request()->is('accounting/neraca-saldo') ? 'active' : '' }}"><a href="{{ url('accounting/neraca-saldo') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Neraca Saldo</a></li>
                         <li class="{{ request()->is('accounting/shu') ? 'active' : '' }}"><a href="{{ url('accounting/shu') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Laporan SHU</a></li>
@@ -383,7 +391,10 @@
                     </a>
                 </li>
 
+                @if(!$menuLanjutanHeaderPrinted)
                 <li class="menu-heading mt-3">Menu Lanjutan</li>
+                @php $menuLanjutanHeaderPrinted = true; @endphp
+                @endif
                 <li class="{{ request()->is('dana-transit*') ? 'active' : '' }}">
                     <a href="{{ route('dana-transit.index') }}">
                         <i class="fa-solid fa-money-bill-transfer"></i> Dana Transit
@@ -393,7 +404,10 @@
 
                 @if(auth()->check() && in_array(auth()->user()->role, ['admin', 'admin_kopmart']))
                 @if(!in_array(auth()->user()->role, ['admin', 'admin_ksp']))
+                @if(!$menuLanjutanHeaderPrinted)
                 <li class="menu-heading mt-3">Menu Lanjutan</li>
+                @php $menuLanjutanHeaderPrinted = true; @endphp
+                @endif
                 @endif
                 <li class="{{ request()->is('kopmart*') ? 'active' : '' }}">
                     <a href="{{ route('kopmart.index') }}">
@@ -404,7 +418,10 @@
 
                 @if(auth()->check() && in_array(auth()->user()->role, ['admin', 'admin_psas']))
                 @if(!in_array(auth()->user()->role, ['admin', 'admin_ksp', 'admin_kopmart']))
+                @if(!$menuLanjutanHeaderPrinted)
                 <li class="menu-heading mt-3">Menu Lanjutan</li>
+                @php $menuLanjutanHeaderPrinted = true; @endphp
+                @endif
                 @endif
                 <!-- Manajemen Web Seragam -->
                 <li>
@@ -446,6 +463,28 @@
                 <li class="{{ request()->is('pengaturan-web-seragam*') ? 'active' : '' }}">
                     <a href="{{ route('setting-web-seragam.index') }}" style="font-size: 13px; font-weight: 600;">
                         <i class="fa-solid fa-gear"></i> Pengaturan Web Seragam
+                    </a>
+                </li>
+                @endif
+
+                @if(auth()->check() && str_starts_with(auth()->user()->role, 'admin'))
+                @if(!$menuLanjutanHeaderPrinted)
+                <li class="menu-heading mt-3">Menu Lanjutan</li>
+                @php $menuLanjutanHeaderPrinted = true; @endphp
+                @endif
+                <li class="{{ request()->is('spm*') ? 'active' : '' }}">
+                    <a href="{{ route('spm.index') }}">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> Surat Perintah Membayar
+                        @if(auth()->user()->role === 'admin')
+                            @php
+                                $pendingSpmCount = \App\Models\Spm::where('status', 'pending')
+                                    ->where('user_id', '!=', auth()->id())
+                                    ->count();
+                            @endphp
+                            @if($pendingSpmCount > 0)
+                                <span class="badge bg-danger ms-auto rounded-pill">{{ $pendingSpmCount }}</span>
+                            @endif
+                        @endif
                     </a>
                 </li>
                 @endif

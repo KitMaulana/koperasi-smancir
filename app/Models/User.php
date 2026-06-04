@@ -96,4 +96,14 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    public function isSuperAdmin()
+    {
+        return $this->role === 'admin';
+    }
+
+    public function isSpmSubmitter()
+    {
+        return str_starts_with($this->role, 'admin');
+    }
 }

@@ -6,6 +6,18 @@
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <form action="{{ route('accounting.neraca_komparatif') }}" method="GET" class="d-inline-flex align-items-center m-0 gap-2 flex-wrap">
             <div class="d-flex align-items-center gap-1">
+                <span class="fw-bold text-secondary" style="font-size: 13px; white-space: nowrap;">Bulan:</span>
+                <select name="month" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+                    <option value="">Semua Bulan (Tahunan)</option>
+                    @foreach([
+                        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+                        7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
+                    ] as $mVal => $mName)
+                        <option value="{{ $mVal }}" {{ isset($selectedMonth) && $selectedMonth == $mVal ? 'selected' : '' }}>{{ $mName }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="d-flex align-items-center gap-1">
                 <span class="fw-bold text-secondary" style="font-size: 13px; white-space: nowrap;">Tahun Berjalan:</span>
                 <select name="year" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
                     @foreach($availableYears as $y)
@@ -26,8 +38,8 @@
             </div>
         </form>
         <div style="height: 24px; width: 1px; background-color: #dee2e6;" class="mx-1"></div>
-        <a href="{{ route('accounting.neraca_komparatif.export', ['format' => 'pdf', 'year' => $selectedYear, 'year_compare' => $yearCompare]) }}" class="btn btn-outline-danger btn-sm fw-bold"><i class="fa-solid fa-file-pdf"></i> PDF</a>
-        <a href="{{ route('accounting.neraca_komparatif.export', ['format' => 'excel', 'year' => $selectedYear, 'year_compare' => $yearCompare]) }}" class="btn btn-outline-success btn-sm fw-bold"><i class="fa-solid fa-file-excel"></i> Excel</a>
+        <a href="{{ route('accounting.neraca_komparatif.export', ['format' => 'pdf', 'year' => $selectedYear, 'year_compare' => $yearCompare, 'month' => $selectedMonth]) }}" class="btn btn-outline-danger btn-sm fw-bold"><i class="fa-solid fa-file-pdf"></i> PDF</a>
+        <a href="{{ route('accounting.neraca_komparatif.export', ['format' => 'excel', 'year' => $selectedYear, 'year_compare' => $yearCompare, 'month' => $selectedMonth]) }}" class="btn btn-outline-success btn-sm fw-bold"><i class="fa-solid fa-file-excel"></i> Excel</a>
     </div>
 </div>
 
@@ -35,7 +47,9 @@
     <div class="card-header bg-white text-center py-4 border-bottom-0">
         <h5 class="fw-bold mb-1">KOPERASI BUDI UTAMA</h5>
         <h6 class="text-muted fw-bold">NERACA KOMPARATIF</h6>
-        <p class="text-muted mb-0" style="font-size: 13px;">Per 31 Desember {{ $selectedYear }} dan {{ $yearCompare }}</p>
+        <p class="text-muted mb-0" style="font-size: 13px;">
+            Per @if(isset($selectedMonth) && $selectedMonth) 31 {{ [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'][$selectedMonth] }} @else 31 Desember @endif {{ $selectedYear }} dan {{ $yearCompare }}
+        </p>
     </div>
 
     <div class="card-body p-0">

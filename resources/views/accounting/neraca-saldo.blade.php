@@ -4,8 +4,17 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Neraca Saldo</h4>
     <div class="d-flex align-items-center gap-2">
-        <form action="{{ route('accounting.neraca_saldo') }}" method="GET" class="d-inline-flex align-items-center m-0">
-            <span class="me-2 fw-bold text-secondary">Awal s/d. Tahun:</span>
+        <form action="{{ route('accounting.neraca_saldo') }}" method="GET" class="d-inline-flex align-items-center m-0 gap-2">
+            <span class="fw-bold text-secondary">Periode:</span>
+            <select name="month" class="form-select form-select-sm" onchange="this.form.submit()" style="width: auto;">
+                <option value="">Semua Bulan (Tahunan)</option>
+                @foreach([
+                    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+                    7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
+                ] as $mVal => $mName)
+                    <option value="{{ $mVal }}" {{ isset($selectedMonth) && $selectedMonth == $mVal ? 'selected' : '' }}>{{ $mName }}</option>
+                @endforeach
+            </select>
             <select name="year" class="form-select form-select-sm" onchange="this.form.submit()" style="width: auto;">
                 @foreach($availableYears as $y)
                     <option value="{{ $y }}" {{ $selectedYear == $y ? 'selected' : '' }}>{{ $y }}</option>
@@ -13,8 +22,8 @@
             </select>
         </form>
         <div style="height: 24px; width: 1px; background-color: #dee2e6;" class="mx-1"></div>
-        <a href="{{ route('accounting.neraca_saldo.export', ['format' => 'pdf', 'year' => $selectedYear]) }}" class="btn btn-outline-danger btn-sm fw-bold"><i class="fa-solid fa-file-pdf"></i> PDF</a>
-        <a href="{{ route('accounting.neraca_saldo.export', ['format' => 'excel', 'year' => $selectedYear]) }}" class="btn btn-outline-success btn-sm fw-bold"><i class="fa-solid fa-file-excel"></i> Excel</a>
+        <a href="{{ route('accounting.neraca_saldo.export', ['format' => 'pdf', 'year' => $selectedYear, 'month' => $selectedMonth]) }}" class="btn btn-outline-danger btn-sm fw-bold"><i class="fa-solid fa-file-pdf"></i> PDF</a>
+        <a href="{{ route('accounting.neraca_saldo.export', ['format' => 'excel', 'year' => $selectedYear, 'month' => $selectedMonth]) }}" class="btn btn-outline-success btn-sm fw-bold"><i class="fa-solid fa-file-excel"></i> Excel</a>
     </div>
 </div>
 
