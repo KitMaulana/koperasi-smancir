@@ -538,6 +538,12 @@
             border-color: var(--primary);
             font-size: 13px;
         }
+        .quick-chip.full-amount.active-chip {
+            background: var(--primary) !important;
+            color: white !important;
+            border-color: var(--primary) !important;
+            box-shadow: 0 4px 12px rgba(10, 61, 115, 0.2);
+        }
 
         /* === PAY BUTTON === */
         .btn-bayar-utama {
@@ -768,16 +774,25 @@
 
     @endif
 
+    {{-- Infografis Section --}}
+    <div style="margin-top: 30px; margin-bottom: 20px; display: flex; gap: 12px;">
+        <img src="{{ asset('images/infografis_bantuan.jpeg') }}" alt="Bantuan dan Informasi" style="width: calc(50% - 6px); height: auto; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); object-fit: contain;">
+        <img src="{{ asset('images/infografis_alur.jpeg') }}" alt="Layanan Pembelian Seragam" style="width: calc(50% - 6px); height: auto; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); object-fit: contain;">
+    </div>
+
     {{-- Footer --}}
     <div class="public-footer" style="padding: 20px 0; margin-top: 40px; border-top: 1px solid #E2E8F0;">
         <div style="font-size: 11px; color: #64748B; max-width: 600px; margin: 0 auto; line-height: 1.8; text-align: center;">
             <p style="margin-bottom: 12px; font-weight: 600;">
                 SEGALA BENTUK TRANSAKSI DENGAN KOPERASI BUDI UTAMA MERUPAKAN SISTEM PENAWARAN DAN PEMESANAN DAN TANPA PAKSAAN ATAU INTIMIDASI APAPUN.
             </p>
-            <p style="color: #EF4444; font-weight: 700;">
+            <p style="color: #EF4444; font-weight: 700; margin-bottom: 12px;">
                 SEGALA BENTUK JENIS PENIPUAN (TRANSFER BOHONG, KWITANSI TRANSFER PALSU, DLL) AKAN KAMI SERAHKAN KEPADA PIHAK PENEGAK HUKUM.
             </p>
-            <div style="margin-top: 15px; opacity: 0.6;">
+            <p style="color: #0A3D73; font-weight: 800; font-size: 12px; margin-bottom: 15px; background: #E8F0FE; display: inline-block; padding: 6px 16px; border-radius: 20px;">
+                <i class="fa-solid fa-circle-info me-1"></i> PEMBAYARAN SECARA TRANSFER DAPAT DILAKUKAN DI LOKET BRILink TERDEKAT
+            </p>
+            <div style="margin-top: 5px; opacity: 0.6;">
                 <i class="fa-solid fa-building-columns me-1"></i> Pembayaran via Transfer Bank ke BSI
             </div>
         </div>
@@ -1078,17 +1093,9 @@ function renderSiswaFound(data) {
                 </div>
                 
                 <div class="nominal-section mt-4">
-                    <label>Rencana Nominal Pembayaran</label>
-                    <div class="nominal-input-wrap">
-                        <span class="prefix">Rp</span>
-                        <input type="text" id="inputRencanaBayar" placeholder="0" oninput="formatRencanaBayar(this)" onchange="updateSubmitButton()">
-                    </div>
-                    <div style="font-size: 11px; color: var(--gray); font-style: italic; margin-top: 6px; font-weight: 600;">
-                        *Pembayaran dapat dicicil selama 3 kali
-                    </div>
-                    <div class="quick-grid">
+                    <div class="quick-grid" style="grid-template-columns: 1fr;">
                         <button type="button" class="quick-chip full-amount" onclick="setRencanaLunas(${t.sisa})">
-                            <i class="fa-solid fa-bolt me-1"></i> Bayar Lunas (Rp ${new Intl.NumberFormat('id-ID').format(t.sisa)})
+                            <i class="fa-solid fa-bolt me-1"></i> KLIK DISINI UNTUK BAYAR LUNAS (Rp ${new Intl.NumberFormat('id-ID').format(t.sisa)})
                         </button>
                     </div>
                 </div>
@@ -1097,6 +1104,9 @@ function renderSiswaFound(data) {
                     <i class="fa-solid fa-paper-plane"></i>
                     <span id="btnSubmitText">Konfirmasi Pesanan</span>
                 </button>
+                <div style="font-size: 12px; color: #dc2626; font-style: italic; margin-top: 12px; font-weight: 600; text-align: center; line-height: 1.4;">
+                    *Jika ada yang ingin ditanyakan terkait pemesanan seragam khas, silahkan klik menu HUBUNGI PETUGAS pada menu di atas.
+                </div>
             </div>
         </div>`;
 
@@ -1149,7 +1159,7 @@ function renderSiswaFound(data) {
         </div></div>`;
 
         let isCicilan = (t.terbayar > 0) || (s.rencana_bayar > 0 && s.rencana_bayar < t.target);
-        let btnText = isCicilan ? 'BAYAR CICILAN SERAGAM' : 'BAYAR SERAGAM';
+        let btnText = isCicilan ? 'KLIK DISINI UNTUK BAYAR SERAGAM' : 'BAYAR SERAGAM';
         let descText = isCicilan ? 'Klik untuk membayar cicilan berikutnya' : 'Klik untuk melakukan pembayaran';
 
         if (t.is_lunas) {
@@ -1251,6 +1261,10 @@ function renderSiswaFound(data) {
                                 Kelebihan bayar karena kode unik akan diganti berupa souvenir.
                             </div>
 
+                            <div style="margin-top: 12px; background: #E8F0FE; border: 1px solid #BEE3F8; padding: 10px 12px; border-radius: 10px; color: #0A3D73; font-size: 11px; font-weight: 800; text-align: center; line-height: 1.4;">
+                                <i class="fa-solid fa-circle-info me-1"></i> PEMBAYARAN SECARA TRANSFER DAPAT DILAKUKAN DI LOKET BRILink TERDEKAT
+                            </div>
+
                             <button onclick="bukaModalKonfirmasi()" class="btn w-100 mt-3" style="background: var(--primary); color: white; border-radius: 12px; padding: 12px; font-weight: 700; border: none;">
                                 <i class="fa-solid fa-cloud-arrow-up me-2"></i>Konfirmasi Saya Sudah Transfer
                             </button>
@@ -1334,6 +1348,12 @@ function setRencanaLunas(amount) {
     if (input) {
         input.value = amount.toLocaleString('id-ID');
     }
+    
+    const btn = document.querySelector('.quick-chip.full-amount');
+    if (btn) {
+        btn.classList.add('active-chip');
+    }
+    
     updateSubmitButton();
 }
 

@@ -13,6 +13,37 @@ class DanaTransitController extends Controller
         $filter = $request->input('filter', 'semua');
         $statusHitung = $request->input('status_hitung', 'semua');
         $search = $request->input('search');
+        $periode = $request->input('periode', 'semua');
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+
+        // Resolve dates based on selected quick period
+        if ($periode === 'hari_ini') {
+            $startDate = now()->startOfDay()->toDateTimeString();
+            $endDate = now()->endOfDay()->toDateTimeString();
+        } elseif ($periode === 'minggu_ini') {
+            $startDate = now()->startOfWeek()->toDateTimeString();
+            $endDate = now()->endOfWeek()->toDateTimeString();
+        } elseif ($periode === 'bulan_ini') {
+            $startDate = now()->startOfMonth()->toDateTimeString();
+            $endDate = now()->endOfDay()->toDateTimeString(); // If filtering this month, we search up to today/now
+            // Wait, to cover the whole month properly:
+            $endDate = now()->endOfMonth()->toDateTimeString();
+        } elseif ($periode === 'tahun_ini') {
+            $startDate = now()->startOfYear()->toDateTimeString();
+            $endDate = now()->endOfYear()->toDateTimeString();
+        } elseif ($periode === 'custom') {
+            if ($startDate) {
+                $startDate = \Carbon\Carbon::parse($startDate)->startOfDay()->toDateTimeString();
+            }
+            if ($endDate) {
+                $endDate = \Carbon\Carbon::parse($endDate)->endOfDay()->toDateTimeString();
+            }
+        } else {
+            // For 'semua' or invalid period, ignore quick date bounds unless custom is set
+            $startDate = null;
+            $endDate = null;
+        }
 
         $query = DanaTransit::with('account');
 
@@ -34,12 +65,53 @@ class DanaTransitController extends Controller
             $query->where('keterangan', 'like', '%' . $search . '%');
         }
 
+        if ($startDate) {
+            $query->where('waktu_transaksi', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->where('waktu_transaksi', '<=', $endDate);
+        }
+
         $transaksis = $query->orderBy('waktu_transaksi', 'desc')
             ->paginate($perPage)
             ->appends($request->query());
 
-        $totalMasuk = DanaTransit::where('jenis', 'masuk')->where('exclude_mode', '!=', 'all')->where('exclude_calculation', false)->sum('jumlah');
-        $totalKeluar = DanaTransit::where('jenis', 'keluar')->where('exclude_mode', '!=', 'all')->where('exclude_calculation', false)->sum('jumlah');
+        // Totals query matches same search, status, and date filters, but NOT the 'jenis' filter.
+        $totalsQuery = DanaTransit::query();
+
+        if ($statusHitung === 'dihitung' || $statusHitung === 'none') {
+            $totalsQuery->where('exclude_mode', 'none');
+        } elseif ($statusHitung === 'diabaikan' || $statusHitung === 'all') {
+            $totalsQuery->where('exclude_mode', 'all');
+        } elseif ($statusHitung === 'dashboard') {
+            $totalsQuery->where('exclude_mode', 'dashboard');
+        } elseif ($statusHitung === 'journal') {
+            $totalsQuery->where('exclude_mode', 'journal');
+        }
+
+        if ($search) {
+            $totalsQuery->where('keterangan', 'like', '%' . $search . '%');
+        }
+
+        if ($startDate) {
+            $totalsQuery->where('waktu_transaksi', '>=', $startDate);
+        }
+        if ($endDate) {
+            $totalsQuery->where('waktu_transaksi', '<=', $endDate);
+        }
+
+        $totalMasuk = (clone $totalsQuery)
+            ->where('jenis', 'masuk')
+            ->where('exclude_mode', '!=', 'all')
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
+
+        $totalKeluar = (clone $totalsQuery)
+            ->where('jenis', 'keluar')
+            ->where('exclude_mode', '!=', 'all')
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
+
         $saldoTransit = $totalMasuk - $totalKeluar;
 
         $accounts = \App\Models\AccountingAccount::orderBy('code', 'asc')->get();

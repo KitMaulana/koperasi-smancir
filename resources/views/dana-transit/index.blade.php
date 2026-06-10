@@ -2,39 +2,85 @@
 
 @section('content')
 <div class="row mb-3 align-items-center">
-    <div class="col-md-4">
-        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Dana Transit (Sirkulasi)</h4>
+    <div class="col-md-6">
+        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);"><i class="fa-solid fa-arrows-spin me-2"></i>Dana Transit (Sirkulasi)</h4>
     </div>
-    <div class="col-md-8">
+    <div class="col-md-6">
         <div class="d-flex justify-content-end align-items-center">
-            <form action="{{ route('dana-transit.index') }}" method="GET" class="d-flex me-2 align-items-center">
-                <input type="text" name="search" class="form-control w-auto me-2" placeholder="Cari keterangan..." value="{{ request('search') }}" style="border-radius: 8px;">
-                <select name="per_page" class="form-select w-auto me-2" onchange="this.form.submit()" style="border-radius: 8px;">
-                    @foreach([10, 100, 1000] as $pp)
-                        <option value="{{ $pp }}" {{ $perPage == $pp ? 'selected' : '' }}>{{ $pp }} data</option>
-                    @endforeach
+            <button type="button" class="btn btn-primary fw-bold px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalTambahTransit" style="border-radius: 8px;">
+                <i class="fa-solid fa-plus me-1"></i> Input Manual
+            </button>
+        </div>
+    </div>
+</div>
+
+{{-- Filter Card --}}
+<div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-body p-3">
+        <form action="{{ route('dana-transit.index') }}" method="GET" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Cari Keterangan</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0 text-muted" style="border-top-left-radius: 8px; border-bottom-left-radius: 8px;"><i class="fa fa-search"></i></span>
+                    <input type="text" name="search" class="form-control border-start-0" placeholder="Cari keterangan..." value="{{ request('search') }}" style="border-top-right-radius: 8px; border-bottom-right-radius: 8px; font-size: 14px;">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Periode Waktu</label>
+                <select name="periode" class="form-select" id="filterPeriode" style="border-radius: 8px; font-size: 14px;">
+                    <option value="semua" {{ request('periode') == 'semua' ? 'selected' : '' }}>Semua Periode</option>
+                    <option value="hari_ini" {{ request('periode') == 'hari_ini' ? 'selected' : '' }}>Harian (Hari Ini)</option>
+                    <option value="minggu_ini" {{ request('periode') == 'minggu_ini' ? 'selected' : '' }}>Mingguan (Minggu Ini)</option>
+                    <option value="bulan_ini" {{ request('periode') == 'bulan_ini' ? 'selected' : '' }}>Bulanan (Bulan Ini)</option>
+                    <option value="tahun_ini" {{ request('periode') == 'tahun_ini' ? 'selected' : '' }}>Tahunan (Tahun Ini)</option>
+                    <option value="custom" {{ request('periode') == 'custom' ? 'selected' : '' }}>Range Tanggal Kustom</option>
                 </select>
-                <select name="filter" class="form-select w-auto me-2" onchange="this.form.submit()" style="border-radius: 8px;">
-                    <option value="semua" {{ $filter == 'semua' ? 'selected' : '' }}>Semua Jenis</option>
+            </div>
+            <div class="col-md-2 date-range-inputs {{ request('periode') == 'custom' ? '' : 'd-none' }}">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Dari Tanggal</label>
+                <input type="date" name="start_date" id="startDateInput" class="form-control" value="{{ request('start_date') }}" style="border-radius: 8px; font-size: 14px;">
+            </div>
+            <div class="col-md-2 date-range-inputs {{ request('periode') == 'custom' ? '' : 'd-none' }}">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Sampai Tanggal</label>
+                <input type="date" name="end_date" id="endDateInput" class="form-control" value="{{ request('end_date') }}" style="border-radius: 8px; font-size: 14px;">
+            </div>
+            <div class="col-md-1">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Jenis</label>
+                <select name="filter" class="form-select" style="border-radius: 8px; font-size: 14px;">
+                    <option value="semua" {{ $filter == 'semua' ? 'selected' : '' }}>Semua</option>
                     <option value="masuk" {{ $filter == 'masuk' ? 'selected' : '' }}>Masuk</option>
                     <option value="keluar" {{ $filter == 'keluar' ? 'selected' : '' }}>Keluar</option>
                 </select>
-                <select name="status_hitung" class="form-select w-auto" onchange="this.form.submit()" style="border-radius: 8px;">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Status Hitung</label>
+                <select name="status_hitung" class="form-select" style="border-radius: 8px; font-size: 14px;">
                     <option value="semua" {{ $statusHitung == 'semua' ? 'selected' : '' }}>Semua Status</option>
                     <option value="none" {{ ($statusHitung == 'none' || $statusHitung == 'dihitung') ? 'selected' : '' }}>Hitung Semua</option>
                     <option value="dashboard" {{ $statusHitung == 'dashboard' ? 'selected' : '' }}>Abaikan di Dashboard Saja</option>
                     <option value="journal" {{ $statusHitung == 'journal' ? 'selected' : '' }}>Dashboard Saja (Tanpa Jurnal)</option>
-                    <option value="all" {{ ($statusHitung == 'all' || $statusHitung == 'diabaikan') ? 'selected' : '' }}>Abaikan Semua (Dashboard & Laporan)</option>
+                    <option value="all" {{ ($statusHitung == 'all' || $statusHitung == 'diabaikan') ? 'selected' : '' }}>Abaikan Semua</option>
                 </select>
-                <button type="submit" class="btn btn-primary ms-1" style="border-radius: 8px;" title="Cari"><i class="fa fa-search"></i></button>
-                @if($filter !== 'semua' || $statusHitung !== 'semua' || request('search'))
-                    <a href="{{ route('dana-transit.index') }}" class="btn btn-light ms-1" style="border-radius: 8px;" title="Reset Filter & Pencarian"><i class="fa fa-times"></i></a>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Baris</label>
+                <select name="per_page" class="form-select" style="border-radius: 8px; font-size: 14px;">
+                    @foreach([10, 100, 1000] as $pp)
+                        <option value="{{ $pp }}" {{ $perPage == $pp ? 'selected' : '' }}>{{ $pp }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-auto ms-auto d-flex">
+                <button type="submit" class="btn btn-primary me-1 fw-bold px-3 shadow-sm" style="border-radius: 8px; height: 38px;">
+                    <i class="fa fa-filter me-1"></i> Filter
+                </button>
+                @if(request('periode') || request('start_date') || request('end_date') || $filter !== 'semua' || $statusHitung !== 'semua' || request('search'))
+                    <a href="{{ route('dana-transit.index') }}" class="btn btn-light border fw-bold px-3" style="border-radius: 8px; height: 38px; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="fa fa-times me-1"></i> Reset
+                    </a>
                 @endif
-            </form>
-            <button type="button" class="btn btn-primary fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalTambahTransit" style="border-radius: 8px;">
-                <i class="fa-solid fa-plus me-1"></i> Input Manual
-            </button>
-        </div>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -439,6 +485,26 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // Toggle date range inputs based on selected period
+    const filterPeriode = document.getElementById('filterPeriode');
+    const dateRangeInputs = document.querySelectorAll('.date-range-inputs');
+    const startDateInput = document.getElementById('startDateInput');
+    const endDateInput = document.getElementById('endDateInput');
+
+    function toggleDateRangeInputs() {
+        if (filterPeriode && filterPeriode.value === 'custom') {
+            dateRangeInputs.forEach(el => el.classList.remove('d-none'));
+        } else {
+            dateRangeInputs.forEach(el => el.classList.add('d-none'));
+            if (startDateInput) startDateInput.value = '';
+            if (endDateInput) endDateInput.value = '';
+        }
+    }
+
+    if (filterPeriode) {
+        filterPeriode.addEventListener('change', toggleDateRangeInputs);
+    }
+
     const formatRupiahInputs = document.querySelectorAll('.format-rupiah');
     formatRupiahInputs.forEach(input => {
         const hiddenInput = document.getElementById(input.getAttribute('data-target'));
