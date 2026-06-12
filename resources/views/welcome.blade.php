@@ -295,6 +295,7 @@
                     <div>
                         <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Simpanan Wajib</h6>
                         <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSimpananWajib, 0, ',', '.') }}</h2>
+                        <div class="mt-1" style="font-size: 10px; opacity: 0.85; font-weight: 700; letter-spacing: 0.5px;">KLIK DISINI UNTUK MELIHAT RINCIAN</div>
                     </div>
                     <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
                         <i class="fa-solid fa-piggy-bank fa-2x text-white"></i>
@@ -312,6 +313,7 @@
                     <div>
                         <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Simpanan Sukarela</h6>
                         <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSimpananSukarela, 0, ',', '.') }}</h2>
+                        <div class="mt-1" style="font-size: 10px; opacity: 0.85; font-weight: 700; letter-spacing: 0.5px;">KLIK DISINI UNTUK MELIHAT RINCIAN</div>
                     </div>
                     <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
                         <i class="fa-solid fa-wallet fa-2x text-white"></i>
@@ -329,6 +331,7 @@
                     <div>
                         <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Sisa Hutang Pinjaman</h6>
                         <h2 class="mb-0 fw-bold">Rp {{ number_format($guruSisaHutang, 0, ',', '.') }}</h2>
+                        <div class="mt-1" style="font-size: 10px; opacity: 0.85; font-weight: 700; letter-spacing: 0.5px;">KLIK DISINI UNTUK MELIHAT RINCIAN</div>
                     </div>
                     <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
                         <i class="fa-solid fa-file-invoice-dollar fa-2x text-white"></i>
