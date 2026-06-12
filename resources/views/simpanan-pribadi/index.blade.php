@@ -1,11 +1,16 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-end mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold mb-0 text-dark">Keuangan Saya</h3>
         <p class="text-muted mb-0">Rincian Saldo dan Histori Simpanan Anda</p>
     </div>
+    @if(auth()->check() && auth()->user()->role == 'guru')
+        <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary fw-bold px-3" style="border-radius: 8px;">
+            <i class="fa-solid fa-arrow-left me-1"></i> KEMBALI
+        </a>
+    @endif
 </div>
 
 @if(session('success'))
