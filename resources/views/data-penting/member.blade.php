@@ -2,9 +2,16 @@
 
 @section('content')
 <div class="row mb-4">
-    <div class="col-12">
-        <h4 class="mb-0" style="color: var(--smancir-blue); font-weight: 700;">Dokumen Penting</h4>
-        <p class="text-muted mb-0 mt-1">Daftar dokumen dan informasi resmi dari Koperasi Budi Utama.</p>
+    <div class="col-12 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="mb-0" style="color: var(--smancir-blue); font-weight: 700;">Dokumen Penting</h4>
+            <p class="text-muted mb-0 mt-1">Daftar dokumen dan informasi resmi dari Koperasi Budi Utama.</p>
+        </div>
+        @if(auth()->check() && auth()->user()->role == 'guru')
+            <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary fw-bold px-3" style="border-radius: 8px;">
+                <i class="fa-solid fa-arrow-left me-1"></i> KEMBALI
+            </a>
+        @endif
     </div>
 </div>
 

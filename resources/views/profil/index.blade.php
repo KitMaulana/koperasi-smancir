@@ -2,8 +2,13 @@
 
 @section('content')
 <div class="row mb-4">
-    <div class="col-12">
+    <div class="col-12 d-flex justify-content-between align-items-center">
         <h4 class="mb-0" style="color: var(--smancir-blue, #0d6efd); font-weight: 700;">Profil Saya</h4>
+        @if(auth()->check() && auth()->user()->role == 'guru')
+            <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary fw-bold px-3" style="border-radius: 8px;">
+                <i class="fa-solid fa-arrow-left me-1"></i> KEMBALI
+            </a>
+        @endif
     </div>
 </div>
 
