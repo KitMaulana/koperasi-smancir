@@ -61,11 +61,11 @@
         <div class="row text-center">
             <div class="col-md-4 border-end">
                 <div class="text-muted fw-bold mb-1" style="font-size: 12px;">TOTAL DEBIT (MASUK)</div>
-                <div class="h4 mb-0 fw-bold text-success">Rp {{ number_format($transactions->filter(fn($t) => $t->id)->sum('debit'), 0, ',', '.') }}</div>
+                <div class="h4 mb-0 fw-bold text-success">Rp {{ number_format($totalDebit, 0, ',', '.') }}</div>
             </div>
             <div class="col-md-4 border-end">
                 <div class="text-muted fw-bold mb-1" style="font-size: 12px;">TOTAL KREDIT (KELUAR)</div>
-                <div class="h4 mb-0 fw-bold text-danger">Rp {{ number_format($transactions->filter(fn($t) => $t->id)->sum('kredit'), 0, ',', '.') }}</div>
+                <div class="h4 mb-0 fw-bold text-danger">Rp {{ number_format($totalKredit, 0, ',', '.') }}</div>
             </div>
             <div class="col-md-4">
                 <div class="text-muted fw-bold mb-1" style="font-size: 12px;">SALDO AKHIR</div>
