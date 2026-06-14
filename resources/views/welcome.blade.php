@@ -177,6 +177,47 @@
     @endif
 </div>
 
+@if(in_array(auth()->user()->role, ['admin', 'admin_kopmart']))
+<div class="row mb-4" style="font-family: 'Nunito', sans-serif;">
+    <div class="col-12">
+        <div class="card shadow border-0 rounded-4">
+            <div class="card-body p-4">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+                    <div>
+                        <h5 class="fw-bold mb-1" style="color: var(--smancir-blue, #0f172a);">
+                            <i class="fa-solid fa-chart-line text-primary me-2"></i>Grafik Pemasukan & Pengeluaran Kopmart
+                        </h5>
+                        <p class="text-muted mb-0" style="font-size: 13px;">Kurva visualisasi sirkulasi arus dana Kopmart harian/bulanan</p>
+                    </div>
+                    <div>
+                        <form action="{{ route('dashboard') }}" method="GET" class="d-flex align-items-center gap-2">
+                            @if(request('tahun_pelajaran'))
+                                <input type="hidden" name="tahun_pelajaran" value="{{ request('tahun_pelajaran') }}">
+                            @endif
+                            <select name="kopmart_month" class="form-select form-select-sm w-auto" onchange="this.form.submit()" style="border-radius: 8px; font-weight: 600; border-color: #cbd5e1;">
+                                <option value="0" {{ $kopmartMonth == 0 ? 'selected' : '' }}>Semua Bulan</option>
+                                @foreach(['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'] as $idx => $m)
+                                    <option value="{{ $idx + 1 }}" {{ $kopmartMonth == $idx + 1 ? 'selected' : '' }}>{{ $m }}</option>
+                                @endforeach
+                            </select>
+                            <select name="kopmart_year" class="form-select form-select-sm w-auto" onchange="this.form.submit()" style="border-radius: 8px; font-weight: 600; border-color: #cbd5e1;">
+                                @foreach($kopmartAvailableYears as $y)
+                                    <option value="{{ $y }}" {{ $kopmartYear == $y ? 'selected' : '' }}>{{ $y }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    </div>
+                </div>
+
+                <div style="position: relative; height: 300px; width: 100%;">
+                    <canvas id="kopmartDashboardChartCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
 {{-- Penjualan Seragam & Modul Filter & Infographics (Admin, Admin PSAS) --}}
 @if(in_array(auth()->user()->role, ['admin', 'admin_psas']))
 <div class="row align-items-center mb-3" style="font-family: 'Nunito', sans-serif;">
@@ -362,5 +403,121 @@
         </div>
     </div>
 </div>
+@endif
+@if(in_array(auth()->user()->role, ['admin', 'admin_kopmart']))
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const ctx = document.getElementById('kopmartDashboardChartCanvas');
+    if (!ctx) return;
+    
+    const labels = {!! json_encode($kopmartDashboardChart['labels'] ?? []) !!};
+    const debitData = {!! json_encode($kopmartDashboardChart['debit'] ?? []) !!};
+    const kreditData = {!! json_encode($kopmartDashboardChart['kredit'] ?? []) !!};
+    
+    new Chart(ctx.getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Pemasukan (Debit)',
+                    data: debitData,
+                    backgroundColor: 'rgba(20, 184, 166, 0.75)',
+                    borderColor: 'rgba(20, 184, 166, 1)',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    barPercentage: 0.6,
+                    categoryPercentage: 0.8
+                },
+                {
+                    label: 'Pengeluaran (Kredit)',
+                    data: kreditData,
+                    backgroundColor: 'rgba(244, 63, 94, 0.75)',
+                    borderColor: 'rgba(244, 63, 94, 1)',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    barPercentage: 0.6,
+                    categoryPercentage: 0.8
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: {
+                        boxWidth: 12,
+                        usePointStyle: true,
+                        pointStyle: 'circle',
+                        font: {
+                            family: "'Nunito', sans-serif",
+                            weight: 'bold',
+                            size: 11
+                        }
+                    }
+                },
+                tooltip: {
+                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                    titleFont: {
+                        family: "'Nunito', sans-serif",
+                        size: 12,
+                        weight: 'bold'
+                    },
+                    bodyFont: {
+                        family: "'Nunito', sans-serif",
+                        size: 11
+                    },
+                    callbacks: {
+                        label: function (context) {
+                            let label = context.dataset.label || '';
+                            if (label) {
+                                label += ': ';
+                            }
+                            if (context.raw !== null) {
+                                label += 'Rp ' + parseInt(context.raw).toLocaleString('id-ID');
+                            }
+                            return label;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        font: {
+                            family: "'Nunito', sans-serif",
+                            weight: '600',
+                            size: 10
+                        }
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    grid: {
+                        color: 'rgba(226, 232, 240, 0.6)',
+                        drawTicks: false
+                    },
+                    ticks: {
+                        font: {
+                            family: "'Nunito', sans-serif",
+                            weight: '600',
+                            size: 10
+                        },
+                        callback: function (value) {
+                            return 'Rp ' + parseInt(value).toLocaleString('id-ID');
+                        }
+                    }
+                }
+            }
+        }
+    });
+});
+</script>
 @endif
 @endsection

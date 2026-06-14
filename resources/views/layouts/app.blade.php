@@ -409,10 +409,18 @@
                 @php $menuLanjutanHeaderPrinted = true; @endphp
                 @endif
                 @endif
-                <li class="{{ request()->is('kopmart*') ? 'active' : '' }}">
-                    <a href="{{ route('kopmart.index') }}">
+                <li>
+                    <a href="#kopmartSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('kopmart*') ? '' : 'collapsed' }}">
                         <i class="fa-solid fa-store"></i> Pembukuan Kopmart
                     </a>
+                    <ul class="collapse list-unstyled {{ request()->is('kopmart*') ? 'show' : '' }}" id="kopmartSubmenu" style="padding-left: 20px;">
+                        <li class="{{ request()->routeIs('kopmart.index') ? 'active' : '' }}">
+                            <a href="{{ route('kopmart.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Pembukuan Kopmart</a>
+                        </li>
+                        <li class="{{ request()->routeIs('kopmart.infografis') ? 'active' : '' }}">
+                            <a href="{{ route('kopmart.infografis') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Infografis Kopmart</a>
+                        </li>
+                    </ul>
                 </li>
                 @endif
 

@@ -145,6 +145,65 @@ Route::middleware('auth')->group(function () {
         $kopmartKredit = \App\Models\KopmartTransaction::sum('kredit');
         $saldoKopmart = $kopmartDebit - $kopmartKredit;
 
+        // Kopmart Dashboard Chart data
+        $kopmartMonth = $request->input('kopmart_month', 0); // default to all months
+        $kopmartYear = $request->input('kopmart_year', date('Y'));
+
+        $kopmartQuery = \App\Models\KopmartTransaction::query();
+        if ($kopmartMonth > 0) {
+            $kopmartQuery->whereMonth('tanggal', $kopmartMonth)->whereYear('tanggal', $kopmartYear);
+        } else {
+            $kopmartQuery->whereYear('tanggal', $kopmartYear);
+        }
+        
+        $kopmartTrxs = $kopmartQuery->orderBy('tanggal', 'asc')->get();
+
+        $kopmartDashboardChart = [];
+        if ($kopmartMonth > 0) {
+            $daysInMonth = \Carbon\Carbon::createFromDate($kopmartYear, $kopmartMonth, 1)->daysInMonth;
+            $labels = [];
+            $debits = [];
+            $kredits = [];
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                $labels[] = str_pad($d, 2, '0', STR_PAD_LEFT);
+                $debits[$d] = 0;
+                $kredits[$d] = 0;
+            }
+            foreach ($kopmartTrxs as $trx) {
+                $day = (int)date('j', strtotime($trx->tanggal));
+                if (isset($debits[$day])) {
+                    $debits[$day] += $trx->debit;
+                    $kredits[$day] += $trx->kredit;
+                }
+            }
+            $kopmartDashboardChart = [
+                'labels' => $labels,
+                'debit' => array_values($debits),
+                'kredit' => array_values($kredits),
+            ];
+        } else {
+            $labels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+            $debits = array_fill(1, 12, 0);
+            $kredits = array_fill(1, 12, 0);
+            foreach ($kopmartTrxs as $trx) {
+                $m = (int)date('n', strtotime($trx->tanggal));
+                if (isset($debits[$m])) {
+                    $debits[$m] += $trx->debit;
+                    $kredits[$m] += $trx->kredit;
+                }
+            }
+            $kopmartDashboardChart = [
+                'labels' => $labels,
+                'debit' => array_values($debits),
+                'kredit' => array_values($kredits),
+            ];
+        }
+
+        $isSqlite = \DB::getDriverName() === 'sqlite';
+        $yearRaw = $isSqlite ? "strftime('%Y', tanggal)" : "YEAR(tanggal)";
+        $kopmartAvailableYears = \App\Models\KopmartTransaction::selectRaw("$yearRaw as year")->distinct()->orderBy('year', 'desc')->pluck('year');
+        if ($kopmartAvailableYears->isEmpty()) $kopmartAvailableYears = [date('Y')];
+
         // Year Filtering for Seragam & Modul
         $tahunSeragam = \App\Models\SettingPenjualanSeragam::pluck('tahun_pelajaran')->toArray();
         $tahunModul = \App\Models\SettingModulPelajaran::pluck('tahun_pelajaran')->toArray();
@@ -259,7 +318,11 @@ Route::middleware('auth')->group(function () {
             'selectedTahun',
             'totalSimpananPokokGuru',
             'totalSimpananWajibGuru',
-            'totalSimpananSukarelaGuru'
+            'totalSimpananSukarelaGuru',
+            'kopmartDashboardChart',
+            'kopmartMonth',
+            'kopmartYear',
+            'kopmartAvailableYears'
         ));
     })->name('dashboard');
 
@@ -355,6 +418,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/dana-transit/bulk-action', [\App\Http\Controllers\DanaTransitController::class, 'bulkAction'])->name('dana-transit.bulk-action');
 
     // Pembukuan Kopmart
+    Route::get('/kopmart/infografis', [\App\Http\Controllers\KopmartController::class, 'infografis'])->name('kopmart.infografis');
     Route::get('/kopmart', [\App\Http\Controllers\KopmartController::class, 'index'])->name('kopmart.index');
     Route::get('/kopmart/export', [\App\Http\Controllers\KopmartController::class, 'export'])->name('kopmart.export');
     Route::post('/kopmart', [\App\Http\Controllers\KopmartController::class, 'store'])->name('kopmart.store');

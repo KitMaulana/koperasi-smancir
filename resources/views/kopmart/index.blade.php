@@ -24,6 +24,10 @@
                         <option value="{{ $pp }}" {{ $perPage == $pp ? 'selected' : '' }}>{{ $pp }} baris</option>
                     @endforeach
                 </select>
+                <select name="sort" class="form-select w-auto" onchange="this.form.submit()" style="border-radius: 8px; font-weight: 600;">
+                    <option value="asc" {{ $sort == 'asc' ? 'selected' : '' }}>Terlama ke Terbaru</option>
+                    <option value="desc" {{ $sort == 'desc' ? 'selected' : '' }}>Terbaru ke Terlama</option>
+                </select>
             </form>
             <div class="dropdown d-inline-block">
                 <button class="btn btn-outline-primary fw-bold dropdown-toggle" type="button" data-bs-toggle="dropdown" style="border-radius: 8px;">
@@ -31,12 +35,12 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
                     <li>
-                        <a class="dropdown-item py-2" href="{{ route('kopmart.export', ['format' => 'pdf', 'month' => $month, 'year' => $year]) }}">
+                        <a class="dropdown-item py-2" href="{{ route('kopmart.export', ['format' => 'pdf', 'month' => $month, 'year' => $year, 'sort' => $sort]) }}">
                             <i class="fa-solid fa-file-pdf me-2 text-danger"></i> Export PDF
                         </a>
                     </li>
                     <li>
-                        <a class="dropdown-item py-2" href="{{ route('kopmart.export', ['format' => 'excel', 'month' => $month, 'year' => $year]) }}">
+                        <a class="dropdown-item py-2" href="{{ route('kopmart.export', ['format' => 'excel', 'month' => $month, 'year' => $year, 'sort' => $sort]) }}">
                             <i class="fa-solid fa-file-excel me-2 text-success"></i> Export Excel
                         </a>
                     </li>
@@ -83,7 +87,16 @@
                 <thead class="table-light text-center">
                     <tr>
                         <th width="5%">NO</th>
-                        <th width="12%">TANGGAL</th>
+                        <th width="12%">
+                            <a href="{{ route('kopmart.index', array_merge(request()->query(), ['sort' => $sort == 'asc' ? 'desc' : 'asc', 'page' => 1])) }}" class="text-decoration-none text-dark d-flex align-items-center justify-content-center gap-1">
+                                TANGGAL
+                                @if($sort == 'asc')
+                                    <i class="fa-solid fa-sort-up text-primary" style="font-size: 14px; position: relative; top: 3px;"></i>
+                                @else
+                                    <i class="fa-solid fa-sort-down text-primary" style="font-size: 14px; position: relative; top: -3px;"></i>
+                                @endif
+                            </a>
+                        </th>
                         <th width="30%">KETERANGAN</th>
                         <th width="15%">DEBIT (Masuk)</th>
                         <th width="15%">KREDIT (Keluar)</th>
