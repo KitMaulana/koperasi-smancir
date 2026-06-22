@@ -329,6 +329,18 @@
                         <i class="fa-solid fa-wallet fa-2x text-white"></i>
                     </div>
                 </div>
+                <div class="w-100 p-3 rounded-3" style="background-color: rgba(255, 255, 255, 0.15);">
+                    <div class="row align-items-center text-center g-0">
+                        <div class="col-6" style="border-right: 1px solid rgba(255, 255, 255, 0.3);">
+                            <div style="font-size: 10px; opacity: 0.8; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px;">TOTAL DEBIT (MASUK)</div>
+                            <div class="fw-bold" style="font-size: 13.5px; color: #a7f3d0;">Rp {{ number_format($totalDebitKasSeragam, 0, ',', '.') }}</div>
+                        </div>
+                        <div class="col-6">
+                            <div style="font-size: 10px; opacity: 0.8; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px;">TOTAL KREDIT (KELUAR)</div>
+                            <div class="fw-bold" style="font-size: 13.5px; color: #fca5a5;">Rp {{ number_format($totalKreditKasSeragam, 0, ',', '.') }}</div>
+                        </div>
+                    </div>
+                </div>
             </div>
             <a href="{{ route('seragam.kas.index') }}" class="card-footer bg-transparent border-0 text-white text-decoration-none text-center" style="font-size: 13px; font-weight: 600; padding-bottom: 15px;">
                 Buka Buku Kas Seragam <i class="fa-solid fa-arrow-right ms-1"></i>

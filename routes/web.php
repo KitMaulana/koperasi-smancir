@@ -262,8 +262,10 @@ Route::middleware('auth')->group(function () {
             }
         }
 
-        // Buku Kas Seragam Saldo Akhir
-        $saldoKasSeragam = \App\Models\BukuKasSeragam::where('tahun_anggaran', $selectedTahun)->sum('debit') - \App\Models\BukuKasSeragam::where('tahun_anggaran', $selectedTahun)->sum('kredit');
+        // Buku Kas Seragam Infographics (Saldo Akhir, Total Debit, Total Kredit)
+        $totalDebitKasSeragam = \App\Models\BukuKasSeragam::where('tahun_anggaran', $selectedTahun)->sum('debit');
+        $totalKreditKasSeragam = \App\Models\BukuKasSeragam::where('tahun_anggaran', $selectedTahun)->sum('kredit');
+        $saldoKasSeragam = $totalDebitKasSeragam - $totalKreditKasSeragam;
 
         // Buku Kas Modul Infographics (Saldo Akhir, Total Debit, Total Kredit)
         $totalDebitKasModul = \App\Models\BukuKasModul::where('tahun_anggaran', $selectedTahun)->sum('debit');
@@ -333,6 +335,8 @@ Route::middleware('auth')->group(function () {
             'kopmartAvailableYears',
             'saldoKasSeragam',
             'saldoKasModul',
+            'totalDebitKasSeragam',
+            'totalKreditKasSeragam',
             'totalDebitKasModul',
             'totalKreditKasModul'
         ));
