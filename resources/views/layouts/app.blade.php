@@ -431,10 +431,10 @@
                 @php $menuLanjutanHeaderPrinted = true; @endphp
                 @endif
                 @endif
-                <!-- Manajemen Web Seragam -->
+                <!-- UNIT PSAS -->
                 <li>
                     <a href="#seragamSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('seragam*') || request()->is('seragam-wa*') ? '' : 'collapsed' }}">
-                        <i class="fa-solid fa-shirt"></i> Manajemen Web Seragam
+                        <i class="fa-solid fa-shirt"></i> UNIT PSAS
                     </a>
                     <ul class="collapse list-unstyled {{ request()->is('seragam*') || request()->is('seragam-wa*') ? 'show' : '' }}" id="seragamSubmenu" style="padding-left: 20px;">
                         <li class="{{ (request()->is('seragam') || request()->is('seragam/*/detail')) && !request()->is('seragam/konfirmasi') ? 'active' : '' }}">
@@ -536,6 +536,11 @@
                 <li class="{{ request()->is('history-akun*') ? 'active' : '' }}">
                     <a href="{{ route('history-akun.index') }}">
                         <i class="fa-solid fa-clock-rotate-left"></i> History Akun
+                    </a>
+                </li>
+                <li class="{{ request()->is('statistik-pengunjung*') ? 'active' : '' }}">
+                    <a href="{{ route('statistik-pengunjung.index') }}">
+                        <i class="fa-solid fa-chart-line"></i> Statistik Pengunjung
                     </a>
                 </li>
                 @endif

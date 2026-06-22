@@ -302,9 +302,15 @@
                                         @endif
                                     </td>
                                     <td class="text-center">
-                                        <button type="button" class="btn btn-success btn-sm fw-bold py-1" onclick="kirimPenawaranInstan({{ $siswa->id }})">
-                                            <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA
-                                        </button>
+                                        @if($siswa->status_wa == 'terkirim' || $siswa->status_wa == 'gagal')
+                                            <button type="button" class="btn btn-outline-primary btn-sm fw-bold py-1" onclick="kirimPenawaranInstan({{ $siswa->id }})" title="Kirim Ulang">
+                                                <i class="fa-solid fa-rotate-right me-1"></i> Kirim Ulang
+                                            </button>
+                                        @else
+                                            <button type="button" class="btn btn-success btn-sm fw-bold py-1" onclick="kirimPenawaranInstan({{ $siswa->id }})">
+                                                <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA
+                                            </button>
+                                        @endif
                                     </td>
                                 </tr>
                                 @empty
@@ -409,9 +415,15 @@
                                     </td>
                                     <td class="text-center">
                                         @if($p->wa_anak || $p->wa_ortu)
-                                            <button type="button" class="btn btn-warning text-white btn-sm fw-bold py-1" onclick="kirimReminderInstan({{ $p->id }})">
-                                                <i class="fa-solid fa-bell me-1"></i> Ingatkan
-                                            </button>
+                                            @if($p->status_wa_reminder == 'terkirim' || $p->status_wa_reminder == 'gagal')
+                                                <button type="button" class="btn btn-outline-warning btn-sm fw-bold py-1" onclick="kirimReminderInstan({{ $p->id }})" title="Kirim Ulang">
+                                                    <i class="fa-solid fa-rotate-right me-1"></i> Kirim Ulang
+                                                </button>
+                                            @else
+                                                <button type="button" class="btn btn-warning text-white btn-sm fw-bold py-1" onclick="kirimReminderInstan({{ $p->id }})">
+                                                    <i class="fa-solid fa-bell me-1"></i> Ingatkan
+                                                </button>
+                                            @endif
                                         @else
                                             <button type="button" class="btn btn-secondary btn-sm fw-bold py-1" disabled>
                                                 <i class="fa-solid fa-bell me-1"></i> Ingatkan
@@ -556,9 +568,15 @@
                                 <td class="text-center">
                                     <div class="d-flex flex-column gap-1 align-items-center" style="max-width: 150px; margin: 0 auto;">
                                         @if($vp->wa_anak || $vp->wa_ortu)
-                                            <button type="button" class="btn btn-success btn-sm fw-bold w-100" onclick="kirimKonfirmasiInstan({{ $vp->id }})">
-                                                <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA Terima
-                                            </button>
+                                            @if($vp->status_wa_konfirmasi == 'terkirim' || $vp->status_wa_konfirmasi == 'gagal')
+                                                <button type="button" class="btn btn-outline-success btn-sm fw-bold w-100" onclick="kirimKonfirmasiInstan({{ $vp->id }})" title="Kirim Ulang">
+                                                    <i class="fa-solid fa-rotate-right me-1"></i> Kirim Ulang WA
+                                                </button>
+                                            @else
+                                                <button type="button" class="btn btn-success btn-sm fw-bold w-100" onclick="kirimKonfirmasiInstan({{ $vp->id }})">
+                                                    <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA Terima
+                                                </button>
+                                            @endif
                                         @else
                                             <button type="button" class="btn btn-outline-secondary btn-sm fw-bold w-100" onclick="quickMapSiswa('{{ $vp->penjualan->nama_siswa ?? '' }}', '{{ $vp->penjualan->jalur_masuk ?? '' }}')">
                                                 <i class="fa-solid fa-link me-1"></i> Petakan & Kirim

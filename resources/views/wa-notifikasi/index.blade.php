@@ -106,11 +106,9 @@
                         </td>
                         <td class="text-center">
                             <div class="d-flex justify-content-center gap-1">
-                                @if($notif->status != 'sent')
-                                    <button class="btn btn-sm btn-outline-success rounded-pill btn-send-single" data-id="{{ $notif->id }}" title="Kirim Pesan">
-                                        <i class="fa-solid fa-paper-plane"></i>
-                                    </button>
-                                @endif
+                                <button class="btn btn-sm btn-outline-success rounded-pill btn-send-single" data-id="{{ $notif->id }}" title="{{ $notif->status == 'pending' ? 'Kirim Pesan' : 'Kirim Ulang' }}">
+                                    <i class="fa-solid {{ $notif->status == 'pending' ? 'fa-paper-plane' : 'fa-rotate-right' }}"></i>
+                                </button>
                                 <form action="{{ route('wa-notifikasi.destroy', $notif->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pesan ini?')">
                                     @csrf
                                     @method('DELETE')
@@ -332,7 +330,7 @@
 
         function sendWa(id, btnElement) {
             btnElement.disabled = true;
-            btnElement.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>...';
+            btnElement.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
             
             fetch(`/admin/wa-notifikasi/send/${id}`, {
                 method: 'POST',
@@ -343,18 +341,20 @@
             })
             .then(res => res.json())
             .then(data => {
+                btnElement.disabled = false;
+                btnElement.innerHTML = '<i class="fa-solid fa-rotate-right"></i>';
+                btnElement.setAttribute('title', 'Kirim Ulang');
                 if(data.success) {
                     updateRowSuccess(id);
                 } else {
                     updateRowFail(id);
-                    btnElement.disabled = false;
-                    btnElement.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim';
                     alert('Gagal: ' + data.message);
                 }
             })
             .catch(err => {
                 btnElement.disabled = false;
-                btnElement.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim';
+                btnElement.innerHTML = '<i class="fa-solid fa-rotate-right"></i>';
+                btnElement.setAttribute('title', 'Kirim Ulang');
                 alert('Terjadi kesalahan koneksi.');
             });
         }
@@ -366,8 +366,6 @@
             }
             const row = document.getElementById('row-' + id);
             if(row) {
-                const btn = row.querySelector('.btn-send-single');
-                if(btn) btn.remove();
                 row.style.backgroundColor = '';
             }
         }

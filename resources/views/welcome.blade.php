@@ -311,6 +311,66 @@
         </div>
     </div>
 </div>
+
+<div class="row" style="font-family: 'Nunito', sans-serif; font-size: 14px;">
+    {{-- Card Saldo Kas Seragam --}}
+    <div class="col-md-6 mb-4">
+        <div class="card shadow border-0 rounded-4 h-100" style="background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); color: white;">
+            <div class="card-body p-4 d-flex align-items-start justify-content-between flex-column">
+                <div class="d-flex align-items-center justify-content-between w-100 mb-4">
+                    <div>
+                        <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Akhir Kas Seragam</h6>
+                        <h2 class="mb-0 fw-bold">Rp {{ number_format($saldoKasSeragam, 0, ',', '.') }}</h2>
+                        <div class="mt-2" style="font-size: 12px; opacity: 0.8;">
+                            Tahun Anggaran: <span class="badge bg-white bg-opacity-25 border-0 fw-bold">{{ $selectedTahun ?: '-' }}</span>
+                        </div>
+                    </div>
+                    <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px; flex-shrink: 0;">
+                        <i class="fa-solid fa-wallet fa-2x text-white"></i>
+                    </div>
+                </div>
+            </div>
+            <a href="{{ route('seragam.kas.index') }}" class="card-footer bg-transparent border-0 text-white text-decoration-none text-center" style="font-size: 13px; font-weight: 600; padding-bottom: 15px;">
+                Buka Buku Kas Seragam <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+
+    {{-- Card Infografis Saldo Kas Modul --}}
+    <div class="col-md-6 mb-4">
+        <div class="card shadow border-0 rounded-4 h-100" style="background: linear-gradient(135deg, #0284c7 0%, #075985 100%); color: white;">
+            <div class="card-body p-4 d-flex align-items-start justify-content-between flex-column">
+                <div class="d-flex align-items-center justify-content-between w-100 mb-4">
+                    <div>
+                        <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Akhir Kas Modul</h6>
+                        <h2 class="mb-0 fw-bold">Rp {{ number_format($saldoKasModul, 0, ',', '.') }}</h2>
+                        <div class="mt-2" style="font-size: 12px; opacity: 0.8;">
+                            Tahun Anggaran: <span class="badge bg-white bg-opacity-25 border-0 fw-bold">{{ $selectedTahun ?: '-' }}</span>
+                        </div>
+                    </div>
+                    <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px; flex-shrink: 0;">
+                        <i class="fa-solid fa-sack-dollar fa-2x text-white"></i>
+                    </div>
+                </div>
+                <div class="w-100 p-3 rounded-3" style="background-color: rgba(255, 255, 255, 0.15);">
+                    <div class="row align-items-center text-center g-0">
+                        <div class="col-6" style="border-right: 1px solid rgba(255, 255, 255, 0.3);">
+                            <div style="font-size: 10px; opacity: 0.8; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px;">TOTAL DEBIT (MASUK)</div>
+                            <div class="fw-bold" style="font-size: 13.5px; color: #a7f3d0;">Rp {{ number_format($totalDebitKasModul, 0, ',', '.') }}</div>
+                        </div>
+                        <div class="col-6">
+                            <div style="font-size: 10px; opacity: 0.8; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px;">TOTAL KREDIT (KELUAR)</div>
+                            <div class="fw-bold" style="font-size: 13.5px; color: #fca5a5;">Rp {{ number_format($totalKreditKasModul, 0, ',', '.') }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <a href="{{ route('modul.kas.index') }}" class="card-footer bg-transparent border-0 text-white text-decoration-none text-center" style="font-size: 13px; font-weight: 600; padding-bottom: 15px;">
+                Buka Buku Kas Modul <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+</div>
 @endif
 
 

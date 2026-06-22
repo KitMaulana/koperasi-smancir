@@ -262,6 +262,14 @@ Route::middleware('auth')->group(function () {
             }
         }
 
+        // Buku Kas Seragam Saldo Akhir
+        $saldoKasSeragam = \App\Models\BukuKasSeragam::where('tahun_anggaran', $selectedTahun)->sum('debit') - \App\Models\BukuKasSeragam::where('tahun_anggaran', $selectedTahun)->sum('kredit');
+
+        // Buku Kas Modul Infographics (Saldo Akhir, Total Debit, Total Kredit)
+        $totalDebitKasModul = \App\Models\BukuKasModul::where('tahun_anggaran', $selectedTahun)->sum('debit');
+        $totalKreditKasModul = \App\Models\BukuKasModul::where('tahun_anggaran', $selectedTahun)->sum('kredit');
+        $saldoKasModul = $totalDebitKasModul - $totalKreditKasModul;
+
         // Guru Data (Personal)
         $guruSimpananWajib = 0;
         $guruSimpananSukarela = 0;
@@ -322,7 +330,11 @@ Route::middleware('auth')->group(function () {
             'kopmartDashboardChart',
             'kopmartMonth',
             'kopmartYear',
-            'kopmartAvailableYears'
+            'kopmartAvailableYears',
+            'saldoKasSeragam',
+            'saldoKasModul',
+            'totalDebitKasModul',
+            'totalKreditKasModul'
         ));
     })->name('dashboard');
 
@@ -365,6 +377,9 @@ Route::middleware('auth')->group(function () {
 
     // History Akun
     Route::get('/history-akun', [ActivityLogController::class, 'index'])->name('history-akun.index');
+
+    // Statistik Pengunjung
+    Route::get('/statistik-pengunjung', [\App\Http\Controllers\LoginLogController::class, 'index'])->name('statistik-pengunjung.index');
 
     // Kartu Login
     Route::get('/kartu-login/guru', [\App\Http\Controllers\KartuLoginController::class, 'guru'])->name('kartu-login.guru');
@@ -498,6 +513,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/modul-kas', [\App\Http\Controllers\BukuKasModulController::class, 'store'])->name('modul.kas.store');
     Route::put('/modul-kas/{id}', [\App\Http\Controllers\BukuKasModulController::class, 'update'])->name('modul.kas.update');
     Route::delete('/modul-kas/{id}', [\App\Http\Controllers\BukuKasModulController::class, 'destroy'])->name('modul.kas.destroy');
+
+    // Tahun Anggaran
+    Route::post('/tahun-anggaran', [\App\Http\Controllers\TahunAnggaranController::class, 'store'])->name('tahun-anggaran.store');
+    Route::post('/tahun-anggaran/close', [\App\Http\Controllers\TahunAnggaranController::class, 'close'])->name('tahun-anggaran.close');
 
     // Akuntansi & Laporan
     Route::prefix('accounting')->group(function () {

@@ -26,7 +26,7 @@
         <div class="card-body text-center py-5">
             <i class="fa-solid fa-exclamation-triangle text-warning" style="font-size: 48px;"></i>
             <h5 class="fw-bold mt-3">Belum Ada Tahun Pelajaran Aktif</h5>
-            <p class="text-muted">Silakan buat tahun pelajaran terlebih dahulu di menu <b>Manajemen Web Seragam → Data Penjualan</b>.</p>
+            <p class="text-muted">Silakan buat tahun pelajaran terlebih dahulu di menu <b>UNIT PSAS → Data Penjualan</b>.</p>
             <a href="{{ route('seragam.index') }}" class="btn btn-primary fw-bold" style="border-radius: 10px;">
                 <i class="fa-solid fa-arrow-right me-1"></i> Buka Data Penjualan
             </a>

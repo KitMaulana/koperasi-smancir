@@ -24,7 +24,7 @@ class BukuKasModul extends Model
         'keterangan',
         'kredit', // Pemasukan
         'debit',  // Pengeluaran
-        'tahun_pelajaran',
+        'tahun_anggaran',
     ];
 
     protected $casts = [

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BukuKasSeragam;
 use App\Models\SettingPenjualanSeragam;
+use App\Models\TahunAnggaran;
 use Illuminate\Http\Request;
 use App\Exports\ReportExport;
 use Maatwebsite\Excel\Facades\Excel;
@@ -13,21 +14,23 @@ class BukuKasSeragamController extends Controller
 {
     public function index(Request $request)
     {
-        $settings = SettingPenjualanSeragam::orderBy('created_at', 'desc')->get();
-        $tahunTersedia = $settings->pluck('tahun_pelajaran')->unique()->values();
+        $tahunTersedia = TahunAnggaran::where('jenis', 'seragam')->orderBy('tahun', 'desc')->pluck('tahun');
         
-        $tahunFilter = $request->input('tahun_pelajaran');
+        $tahunFilter = $request->input('tahun_anggaran');
         if (!$tahunFilter && $tahunTersedia->count() > 0) {
             $tahunFilter = $tahunTersedia[0];
         }
 
+        $tahunAnggaranRecord = TahunAnggaran::where('tahun', $tahunFilter)->where('jenis', 'seragam')->first();
+        $isClosed = $tahunAnggaranRecord ? $tahunAnggaranRecord->is_closed : false;
+
         $month = $request->input('month', 0);
-        $year = $request->input('year', date('Y'));
+        $year = $tahunFilter ?: date('Y');
 
         // Calculate Saldo Awal
         $querySaldoAwal = BukuKasSeragam::query();
         if ($tahunFilter) {
-            $querySaldoAwal->where('tahun_pelajaran', $tahunFilter);
+            $querySaldoAwal->where('tahun_anggaran', $tahunFilter);
         }
 
         if ($month > 0) {
@@ -38,7 +41,7 @@ class BukuKasSeragamController extends Controller
 
         $query = BukuKasSeragam::query();
         if ($tahunFilter) {
-            $query->where('tahun_pelajaran', $tahunFilter);
+            $query->where('tahun_anggaran', $tahunFilter);
         }
         if ($month > 0) {
             $query->whereMonth('tanggal', $month)->whereYear('tanggal', $year);
@@ -52,24 +55,21 @@ class BukuKasSeragamController extends Controller
             $item->saldo_berjalan = $saldo;
         }
 
-        $isSqlite = \DB::getDriverName() === 'sqlite';
-        $yearRaw = $isSqlite ? "strftime('%Y', tanggal)" : "YEAR(tanggal)";
-        $availableYears = BukuKasSeragam::selectRaw("$yearRaw as year")->distinct()->orderBy('year', 'desc')->pluck('year');
-        if ($availableYears->isEmpty()) $availableYears = [date('Y')];
+        $settings = SettingPenjualanSeragam::orderBy('created_at', 'desc')->get();
 
-        return view('seragam.buku-kas', compact('kasData', 'tahunTersedia', 'tahunFilter', 'settings', 'month', 'year', 'availableYears', 'saldoAwal'));
+        return view('seragam.buku-kas', compact('kasData', 'tahunTersedia', 'tahunFilter', 'settings', 'month', 'year', 'saldoAwal', 'tahunAnggaranRecord', 'isClosed'));
     }
 
     public function export(Request $request)
     {
         $format = $request->get('format', 'pdf');
-        $tahunFilter = $request->get('tahun_pelajaran');
+        $tahunFilter = $request->get('tahun_anggaran');
         $month = $request->input('month', 0);
-        $year = $request->input('year', date('Y'));
+        $year = $tahunFilter ?: date('Y');
 
         $querySaldoAwal = BukuKasSeragam::query();
         if ($tahunFilter) {
-            $querySaldoAwal->where('tahun_pelajaran', $tahunFilter);
+            $querySaldoAwal->where('tahun_anggaran', $tahunFilter);
         }
         if ($month > 0) {
             $startDate = \Carbon\Carbon::createFromDate($year, $month, 1)->startOfMonth();
@@ -79,7 +79,7 @@ class BukuKasSeragamController extends Controller
 
         $query = BukuKasSeragam::query();
         if ($tahunFilter) {
-            $query->where('tahun_pelajaran', $tahunFilter);
+            $query->where('tahun_anggaran', $tahunFilter);
         }
         if ($month > 0) {
             $query->whereMonth('tanggal', $month)->whereYear('tanggal', $year);
@@ -95,7 +95,7 @@ class BukuKasSeragamController extends Controller
 
         $monthName = $month > 0 ? ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'][$month] : 'Semua Bulan';
         $title = 'Buku Kas Penjualan Seragam';
-        $subtitle = "Periode: $monthName $year" . ($tahunFilter ? " (Tahun Pelajaran: $tahunFilter)" : "");
+        $subtitle = "Periode: $monthName $year" . ($tahunFilter ? " (Tahun Anggaran: $tahunFilter)" : "");
         
         $data = [
             'kasData' => $kasData,
@@ -119,8 +119,16 @@ class BukuKasSeragamController extends Controller
             'keterangan' => 'required|string|max:255',
             'kredit' => 'required|numeric|min:0',
             'debit' => 'required|numeric|min:0',
-            'tahun_pelajaran' => 'required|string',
+            'tahun_anggaran' => 'required|string',
         ]);
+
+        $tahunAnggaran = TahunAnggaran::where('tahun', $request->tahun_anggaran)
+            ->where('jenis', 'seragam')
+            ->first();
+            
+        if ($tahunAnggaran && $tahunAnggaran->is_closed) {
+            return back()->withErrors(['error' => 'Transaksi tidak dapat ditambahkan karena Tahun Anggaran ini sudah ditutup.']);
+        }
 
         BukuKasSeragam::create($request->all());
 
@@ -136,8 +144,18 @@ class BukuKasSeragamController extends Controller
             'keterangan' => 'required|string|max:255',
             'kredit' => 'required|numeric|min:0',
             'debit' => 'required|numeric|min:0',
-            'tahun_pelajaran' => 'required|string',
+            'tahun_anggaran' => 'required|string',
         ]);
+
+        $oldTahun = TahunAnggaran::where('tahun', $kas->tahun_anggaran)->where('jenis', 'seragam')->first();
+        if ($oldTahun && $oldTahun->is_closed) {
+            return back()->withErrors(['error' => 'Transaksi tidak dapat diubah karena Tahun Anggaran asal sudah ditutup.']);
+        }
+        
+        $newTahun = TahunAnggaran::where('tahun', $request->tahun_anggaran)->where('jenis', 'seragam')->first();
+        if ($newTahun && $newTahun->is_closed) {
+            return back()->withErrors(['error' => 'Transaksi tidak dapat dipindahkan ke Tahun Anggaran yang sudah ditutup.']);
+        }
 
         $kas->update($request->all());
 
@@ -147,6 +165,12 @@ class BukuKasSeragamController extends Controller
     public function destroy($id)
     {
         $kas = BukuKasSeragam::findOrFail($id);
+        
+        $tahunAnggaran = TahunAnggaran::where('tahun', $kas->tahun_anggaran)->where('jenis', 'seragam')->first();
+        if ($tahunAnggaran && $tahunAnggaran->is_closed) {
+            return back()->withErrors(['error' => 'Transaksi tidak dapat dihapus karena Tahun Anggaran ini sudah ditutup.']);
+        }
+
         $kas->delete();
 
         return back()->with('success', 'Data kas berhasil dihapus!');

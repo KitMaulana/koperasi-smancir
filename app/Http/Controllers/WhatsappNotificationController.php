@@ -78,10 +78,6 @@ class WhatsappNotificationController extends Controller
     {
         $notif = WhatsappNotification::findOrFail($id);
 
-        if ($notif->status == 'sent') {
-            return response()->json(['success' => false, 'message' => 'Pesan sudah pernah terkirim.']);
-        }
-
         $result = WhatsAppService::send($notif->no_hp, $notif->pesan);
 
         $notif->status = $result['success'] ? 'sent' : 'failed';
