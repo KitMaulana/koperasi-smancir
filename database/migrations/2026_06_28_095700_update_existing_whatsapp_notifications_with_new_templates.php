@@ -24,8 +24,8 @@ return new class extends Migration
             return;
         }
 
-        // Fetch all notifications that are pending or failed
-        $notifications = WhatsappNotification::whereIn('status', ['pending', 'failed'])->get();
+        // Fetch all notifications regardless of status
+        $notifications = WhatsappNotification::all();
 
         foreach ($notifications as $notif) {
             $anggota = Anggota::find($notif->anggota_id);
