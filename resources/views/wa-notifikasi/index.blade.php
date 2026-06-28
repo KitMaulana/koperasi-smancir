@@ -43,6 +43,9 @@
                 <button id="btnHapusTerpilih" class="btn btn-outline-danger rounded-pill fw-bold px-4 shadow d-none me-2">
                     <i class="fa-solid fa-trash me-1"></i> Hapus Terpilih (<span id="selectedCountDisplay">0</span>)
                 </button>
+                <button id="btnKirimTerpilih" class="btn btn-primary rounded-pill fw-bold px-4 shadow d-none me-2">
+                    <i class="fa-solid fa-paper-plane me-1"></i> Kirim Terpilih (<span id="selectedSendCountDisplay">0</span>)
+                </button>
                 @if($status == 'pending' && $pendingCount > 0)
                     <button id="btnKirimSemua" class="btn btn-success rounded-pill fw-bold px-4 shadow">
                         <i class="fa-solid fa-paper-plane me-1"></i> Kirim Semua Pending (<span id="pendingCountDisplay">{{ $pendingCount }}</span>)
@@ -96,12 +99,24 @@
                         <td id="status-col-{{ $notif->id }}">
                             @if($notif->status == 'pending')
                                 <span class="badge bg-warning text-dark rounded-pill"><i class="fa-solid fa-clock me-1"></i> Pending</span>
-                            @elseif($notif->status == 'sent')
-                                <span class="badge bg-success rounded-pill"><i class="fa-solid fa-check-double me-1"></i> Terkirim</span>
+                            @elseif($notif->status == 'accepted')
+                                <span class="badge bg-secondary rounded-pill"><i class="fa-solid fa-square-check me-1"></i> Diterima</span>
                                 <div class="small text-secondary mt-1">{{ $notif->sent_at ? $notif->sent_at->format('d/m/Y H:i') : '' }}</div>
-                            @else
+                            @elseif($notif->status == 'sent')
+                                <span class="badge bg-info text-dark rounded-pill"><i class="fa-solid fa-check me-1"></i> Terkirim</span>
+                                <div class="small text-secondary mt-1">{{ $notif->sent_at ? $notif->sent_at->format('d/m/Y H:i') : '' }}</div>
+                            @elseif($notif->status == 'delivered')
+                                <span class="badge bg-success rounded-pill"><i class="fa-solid fa-check-double me-1"></i> Sampai</span>
+                                <div class="small text-secondary mt-1">{{ $notif->sent_at ? $notif->sent_at->format('d/m/Y H:i') : '' }}</div>
+                            @elseif($notif->status == 'read')
+                                <span class="badge bg-primary rounded-pill"><i class="fa-solid fa-check-double me-1"></i> Dibaca</span>
+                                <div class="small text-secondary mt-1">{{ $notif->sent_at ? $notif->sent_at->format('d/m/Y H:i') : '' }}</div>
+                            @elseif($notif->status == 'failed')
                                 <span class="badge bg-danger rounded-pill"><i class="fa-solid fa-xmark me-1"></i> Gagal</span>
-                                <div class="small text-danger mt-1" style="font-size: 11px;" title="{{ $notif->response_log }}">Lihat Log</div>
+                                <a href="javascript:void(0)" class="btn-show-log small text-danger mt-1 d-block" data-log="{{ $notif->response_log }}" style="font-size: 11px; text-decoration: underline; cursor: pointer;">Lihat Log</a>
+                            @else
+                                <span class="badge bg-dark rounded-pill">{{ ucfirst($notif->status) }}</span>
+                                <div class="small text-secondary mt-1">{{ $notif->sent_at ? $notif->sent_at->format('d/m/Y H:i') : '' }}</div>
                             @endif
                         </td>
                         <td class="text-center">
@@ -109,6 +124,11 @@
                                 <button class="btn btn-sm btn-outline-success rounded-pill btn-send-single" data-id="{{ $notif->id }}" title="{{ $notif->status == 'pending' ? 'Kirim Pesan' : 'Kirim Ulang' }}">
                                     <i class="fa-solid {{ $notif->status == 'pending' ? 'fa-paper-plane' : 'fa-rotate-right' }}"></i>
                                 </button>
+                                @if($notif->status != 'pending' && !empty($notif->message_id))
+                                    <button class="btn btn-sm btn-outline-info rounded-pill btn-check-status" data-id="{{ $notif->id }}" title="Cek Status Pengiriman (Meta)">
+                                        <i class="fa-solid fa-arrows-rotate"></i>
+                                    </button>
+                                @endif
                                 <form action="{{ route('wa-notifikasi.destroy', $notif->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pesan ini?')">
                                     @csrf
                                     @method('DELETE')
@@ -137,6 +157,27 @@
 
     </div>
 </div>
+
+<!-- Modal Detail Log -->
+<div class="modal fade" id="modalLogDetail" tabindex="-1" aria-labelledby="modalLogDetailLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark" id="modalLogDetailLabel"><i class="fa-solid fa-bug text-danger me-2"></i> Log Error WhatsApp</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger bg-danger bg-opacity-10 text-danger border-0 rounded-3 mb-3" style="font-size: 13px;">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i> Pesan gagal dikirim karena kesalahan berikut.
+                </div>
+                <pre class="p-3 bg-light rounded-3 text-secondary mb-0" style="font-family: monospace; font-size: 12px; max-height: 250px; overflow-y: auto; white-space: pre-wrap;" id="logContent"></pre>
+            </div>
+            <div class="modal-footer border-top-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-pill fw-bold" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -154,20 +195,51 @@
 
         const csrfToken = '{{ csrf_token() }}';
 
+        // Show Log Detail Modal (using event delegation)
+        document.addEventListener('click', function(e) {
+            const btn = e.target.closest('.btn-show-log');
+            if (btn) {
+                e.preventDefault();
+                const log = btn.getAttribute('data-log');
+                let formattedLog = log;
+                try {
+                    const parsed = JSON.parse(log);
+                    formattedLog = JSON.stringify(parsed, null, 4);
+                } catch(err) {}
+                
+                document.getElementById('logContent').textContent = formattedLog || 'Tidak ada log respons.';
+                const modalEl = document.getElementById('modalLogDetail');
+                let modal = bootstrap.Modal.getInstance(modalEl);
+                if (!modal) {
+                    modal = new bootstrap.Modal(modalEl);
+                }
+                modal.show();
+            }
+        });
+
         // Select elements for bulk actions
         const checkAll = document.getElementById('checkAll');
         const selectItems = document.querySelectorAll('.select-item');
         const btnHapusTerpilih = document.getElementById('btnHapusTerpilih');
+        const btnKirimTerpilih = document.getElementById('btnKirimTerpilih');
         const selectedCountDisplay = document.getElementById('selectedCountDisplay');
+        const selectedSendCountDisplay = document.getElementById('selectedSendCountDisplay');
 
         // Function to update Bulk Delete Button state
         function updateBulkDeleteButton() {
             const checkedItems = document.querySelectorAll('.select-item:checked');
             if (checkedItems.length > 0) {
                 btnHapusTerpilih.classList.remove('d-none');
+                if (btnKirimTerpilih) {
+                    btnKirimTerpilih.classList.remove('d-none');
+                    selectedSendCountDisplay.textContent = checkedItems.length;
+                }
                 selectedCountDisplay.textContent = checkedItems.length;
             } else {
                 btnHapusTerpilih.classList.add('d-none');
+                if (btnKirimTerpilih) {
+                    btnKirimTerpilih.classList.add('d-none');
+                }
             }
         }
 
@@ -193,6 +265,33 @@
                 updateBulkDeleteButton();
             });
         });
+
+        // Bulk Send Selected Action
+        if (btnKirimTerpilih) {
+            btnKirimTerpilih.addEventListener('click', function() {
+                const checkedItems = document.querySelectorAll('.select-item:checked');
+                const ids = Array.from(checkedItems).map(el => el.value);
+
+                if (ids.length === 0) return;
+
+                if (!confirm(`Kirim/kirim ulang ${ids.length} pesan terpilih dengan jeda 10 detik antar pesan untuk menghindari dianggap spam oleh Meta? Jendela ini jangan ditutup selama proses berlangsung.`)) {
+                    return;
+                }
+
+                // Hide buttons during process
+                btnKirimTerpilih.classList.add('d-none');
+                btnHapusTerpilih.classList.add('d-none');
+                if (btnKirimSemua) btnKirimSemua.classList.add('d-none');
+
+                progressContainer.classList.remove('d-none');
+                
+                pendingIds = ids;
+                currentIndex = 0;
+                successCount = 0;
+                failCount = 0;
+                processNext();
+            });
+        }
 
         // Bulk Delete Action
         if (btnHapusTerpilih) {
@@ -314,18 +413,95 @@
                     if(row) updateRowSuccess(id);
                 } else {
                     failCount++;
-                    if(row) updateRowFail(id);
+                    if(row) updateRowFail(id, data.log || data.message || 'Gagal mengirim pesan.');
                 }
             })
             .catch(err => {
                 failCount++;
-                if(row) updateRowFail(id);
+                if(row) updateRowFail(id, 'Terjadi kesalahan koneksi.');
             })
             .finally(() => {
                 currentIndex++;
-                // Add small delay to prevent rate limit (1 sec)
-                setTimeout(processNext, 1000);
+                // Add 10-second delay to avoid spam detection by Meta
+                setTimeout(processNext, 10000);
             });
+        }
+
+        // Check status
+        document.querySelectorAll('.btn-check-status').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const id = this.getAttribute('data-id');
+                checkWaStatus(id, this);
+            });
+        });
+
+        function checkWaStatus(id, btnElement) {
+            btnElement.disabled = true;
+            const originalHtml = btnElement.innerHTML;
+            btnElement.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            
+            fetch(`/admin/wa-notifikasi/check-status/${id}`, {
+                method: 'GET',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                btnElement.disabled = false;
+                btnElement.innerHTML = originalHtml;
+                if(data.success) {
+                    updateStatusBadge(id, data.status, data.log || '');
+                } else {
+                    alert('Gagal mengecek status: ' + data.message);
+                }
+            })
+            .catch(err => {
+                btnElement.disabled = false;
+                btnElement.innerHTML = originalHtml;
+                alert('Terjadi kesalahan koneksi.');
+            });
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return text
+                .toString()
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function updateStatusBadge(id, status, logContent = '') {
+            const col = document.getElementById('status-col-' + id);
+            if(col) {
+                let badgeHtml = '';
+                if(status === 'pending') {
+                    badgeHtml = '<span class="badge bg-warning text-dark rounded-pill"><i class="fa-solid fa-clock me-1"></i> Pending</span>';
+                } else if(status === 'accepted') {
+                    badgeHtml = '<span class="badge bg-secondary rounded-pill"><i class="fa-solid fa-square-check me-1"></i> Diterima</span>';
+                } else if(status === 'sent') {
+                    badgeHtml = '<span class="badge bg-info text-dark rounded-pill"><i class="fa-solid fa-check me-1"></i> Terkirim</span>';
+                } else if(status === 'delivered') {
+                    badgeHtml = '<span class="badge bg-success rounded-pill"><i class="fa-solid fa-check-double me-1"></i> Sampai</span>';
+                } else if(status === 'read') {
+                    badgeHtml = '<span class="badge bg-primary rounded-pill"><i class="fa-solid fa-check-double me-1" style="color: #ffffff;"></i> Dibaca</span>';
+                } else if(status === 'failed') {
+                    badgeHtml = '<span class="badge bg-danger rounded-pill"><i class="fa-solid fa-xmark me-1"></i> Gagal</span>';
+                    if (logContent) {
+                        badgeHtml += `<a href="javascript:void(0)" class="btn-show-log small text-danger mt-1 d-block" data-log="${escapeHtml(logContent)}" style="font-size: 11px; text-decoration: underline; cursor: pointer;">Lihat Log</a>`;
+                    }
+                } else {
+                    badgeHtml = `<span class="badge bg-dark rounded-pill">${status.charAt(0).toUpperCase() + status.slice(1)}</span>`;
+                }
+                
+                const timestampDiv = col.querySelector('.small');
+                const timestampHtml = timestampDiv ? timestampDiv.outerHTML : '';
+                col.innerHTML = badgeHtml + timestampHtml;
+            }
         }
 
         function sendWa(id, btnElement) {
@@ -347,7 +523,7 @@
                 if(data.success) {
                     updateRowSuccess(id);
                 } else {
-                    updateRowFail(id);
+                    updateRowFail(id, data.log || data.message);
                     alert('Gagal: ' + data.message);
                 }
             })
@@ -368,12 +544,20 @@
             if(row) {
                 row.style.backgroundColor = '';
             }
+            
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
         }
 
-        function updateRowFail(id) {
+        function updateRowFail(id, logContent = '') {
             const col = document.getElementById('status-col-' + id);
             if(col) {
-                col.innerHTML = '<span class="badge bg-danger rounded-pill"><i class="fa-solid fa-xmark me-1"></i> Gagal</span>';
+                let html = '<span class="badge bg-danger rounded-pill"><i class="fa-solid fa-xmark me-1"></i> Gagal</span>';
+                if (logContent) {
+                    html += `<a href="javascript:void(0)" class="btn-show-log small text-danger mt-1 d-block" data-log="${escapeHtml(logContent)}" style="font-size: 11px; text-decoration: underline; cursor: pointer;">Lihat Log</a>`;
+                }
+                col.innerHTML = html;
             }
             const row = document.getElementById('row-' + id);
             if(row) {

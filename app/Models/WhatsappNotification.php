@@ -12,13 +12,16 @@ class WhatsappNotification extends Model
         'transaksi_id',
         'no_hp',
         'pesan',
+        'payload',
         'status',
+        'message_id',
         'response_log',
         'sent_at',
     ];
 
     protected $casts = [
         'sent_at' => 'datetime',
+        'payload' => 'array',
     ];
 
     public function anggota()

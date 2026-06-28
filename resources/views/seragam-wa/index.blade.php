@@ -88,13 +88,18 @@
                 </button>
             </li>
             <li class="nav-item ms-1" role="presentation">
+                <button class="nav-link fw-bold px-3 py-2 rounded-pill text-info" id="pengukuran-tab" data-bs-toggle="tab" data-bs-target="#pengukuran" type="button" role="tab">
+                    <i class="fa-solid fa-calendar-check me-1"></i> 3. Undang Pengukuran
+                </button>
+            </li>
+            <li class="nav-item ms-1" role="presentation">
                 <button class="nav-link fw-bold px-3 py-2 rounded-pill text-warning" id="reminder-tab" data-bs-toggle="tab" data-bs-target="#reminder" type="button" role="tab">
-                    <i class="fa-solid fa-bell me-1"></i> 3. Pengingat Tagihan
+                    <i class="fa-solid fa-bell me-1"></i> 4. Pengingat Tagihan
                 </button>
             </li>
             <li class="nav-item ms-1" role="presentation">
                 <button class="nav-link fw-bold px-3 py-2 rounded-pill text-success position-relative" id="konfirmasi-tab" data-bs-toggle="tab" data-bs-target="#konfirmasi" type="button" role="tab">
-                    <i class="fa-solid fa-clipboard-check me-1"></i> 4. Konfirmasi Pesanan
+                    <i class="fa-solid fa-clipboard-check me-1"></i> 5. Konfirmasi Pesanan
                     @php $pendingCount = $pendingPayments->count(); @endphp
                     @if($pendingCount > 0)
                         <span class="badge bg-danger rounded-pill ms-1" style="font-size: 10px;">{{ $pendingCount }}</span>
@@ -103,7 +108,7 @@
             </li>
             <li class="nav-item ms-1" role="presentation">
                 <button class="nav-link fw-bold px-3 py-2 rounded-pill text-secondary" id="template-tab" data-bs-toggle="tab" data-bs-target="#template" type="button" role="tab">
-                    <i class="fa-solid fa-gears me-1"></i> 5. Edit Templat WA
+                    <i class="fa-solid fa-gears me-1"></i> 6. Edit Templat WA
                 </button>
             </li>
         </ul>
@@ -324,7 +329,154 @@
                 </form>
             </div>
 
-            {{-- TAB 3: PENGINGAT TAGIHAN --}}
+            {{-- TAB 3: UNDANG PENGUKURAN --}}
+            <div class="tab-pane fade p-4" id="pengukuran" role="tabpanel">
+                <div class="alert alert-info border-0 shadow-sm py-3 mb-4 rounded-3 d-flex align-items-start gap-3">
+                    <i class="fa-solid fa-circle-info text-info mt-1" style="font-size: 20px;"></i>
+                    <div>
+                        <h6 class="fw-bold mb-1">Panduan Pengiriman Undangan Pengukuran Seragam</h6>
+                        <p class="mb-0" style="font-size: 12px;">
+                            Pilih siswa di bawah, tentukan tanggal dan waktu pelaksanaan pengukuran seragam, lalu tentukan kemana Anda ingin mengirim pesan (Anak, Orang Tua, atau Keduanya). Isi pesan otomatis mengambil dari templat WABA yang dapat dikonfigurasi di **Tab 6**.
+                        </p>
+                    </div>
+                </div>
+
+                <form id="formKirimPengukuran" action="{{ route('seragam.wa.send_pengukuran') }}" method="POST">
+                    @csrf
+                    <div class="row mb-3 g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold text-secondary mb-1" style="font-size: 12px;">Tanggal Pengukuran</label>
+                            <input type="text" name="tanggal_pengukuran" class="form-control form-control-sm" required placeholder="Contoh: Senin, 29 Juni 2026">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold text-secondary mb-1" style="font-size: 12px;">Waktu Pengukuran</label>
+                            <input type="text" name="waktu_pengukuran" class="form-control form-control-sm" required placeholder="Contoh: 08:00 - 12:00 WIB">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold text-secondary mb-1" style="font-size: 12px;">Tujuan Kirim WhatsApp</label>
+                            <select name="recipient_type" class="form-select form-select-sm" required>
+                                <option value="keduanya">Kirim ke Anak & Orang Tua (Keduanya)</option>
+                                <option value="anak">Kirim ke Nomor Anak Saja</option>
+                                <option value="ortu">Kirim ke Nomor Orang Tua Saja</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" id="btnBulkPengukuran" class="btn btn-info text-white btn-sm fw-bold shadow-sm d-none w-100">
+                                <i class="fa-solid fa-paper-plane me-1"></i> Kirim Undangan Bulk (<span id="bulkPengukuranCount">0</span>)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="progressContainerPengukuran" class="mb-4 d-none">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="fw-bold text-secondary" id="progressTextPengukuran">Mengirim pesan...</span>
+                            <span class="fw-bold text-info" id="progressPercentagePengukuran">0%</span>
+                        </div>
+                        <div class="progress" style="height: 10px; border-radius: 10px;">
+                            <div id="progressBarPengukuran" class="progress-bar bg-info progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive rounded shadow-sm border mb-4">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr style="font-size: 12px;">
+                                    <th class="text-center" width="40">
+                                        <input class="form-check-input" type="checkbox" id="selectAllPengukuran">
+                                    </th>
+                                    <th>NAMA LENGKAP</th>
+                                    <th>JALUR</th>
+                                    <th>WA ANAK</th>
+                                    <th>WA ORANG TUA</th>
+                                    <th class="text-center">STATUS WA</th>
+                                    <th class="text-center" width="150">AKSI INSTAN</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($siswas as $siswa)
+                                <tr style="font-size: 13px;">
+                                    <td class="text-center">
+                                        <input class="form-check-input pengukuran-checkbox" type="checkbox" name="ids[]" value="{{ $siswa->id }}">
+                                    </td>
+                                    <td class="fw-bold">{{ $siswa->nama_lengkap }}</td>
+                                    <td><span class="badge bg-secondary">{{ $siswa->jalur_pendaftaran }}</span></td>
+                                    <td>
+                                        @if($siswa->no_wa_anak)
+                                            <span class="text-success"><i class="fa-brands fa-whatsapp me-1"></i>+{{ $siswa->no_wa_anak }}</span>
+                                        @else
+                                            <span class="text-muted fst-italic">Kosong</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if($siswa->no_wa_ortu)
+                                            <span class="text-success"><i class="fa-brands fa-whatsapp me-1"></i>+{{ $siswa->no_wa_ortu }}</span>
+                                        @else
+                                            <span class="text-muted fst-italic">Kosong</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-center" id="status-col-seragam-{{ $siswa->id }}">
+                                        @if($siswa->status_wa == 'pending')
+                                            <span class="badge bg-warning text-dark border border-warning" title="Terkirim pada: {{ $siswa->wa_sent_at }}">
+                                                <i class="fa-solid fa-clock me-1"></i> Pending
+                                            </span>
+                                        @elseif($siswa->status_wa == 'accepted')
+                                            <span class="badge bg-secondary text-white border border-secondary" title="Terkirim pada: {{ $siswa->wa_sent_at }}">
+                                                <i class="fa-solid fa-square-check me-1"></i> Diterima
+                                            </span>
+                                        @elseif($siswa->status_wa == 'sent')
+                                            <span class="badge bg-info text-dark border border-info" title="Terkirim pada: {{ $siswa->wa_sent_at }}">
+                                                <i class="fa-solid fa-check me-1"></i> Terkirim
+                                            </span>
+                                        @elseif($siswa->status_wa == 'delivered')
+                                            <span class="badge bg-success text-white border border-success" title="Terkirim pada: {{ $siswa->wa_sent_at }}">
+                                                <i class="fa-solid fa-check-double me-1"></i> Sampai
+                                            </span>
+                                        @elseif($siswa->status_wa == 'read')
+                                            <span class="badge bg-primary text-white border border-primary" title="Terkirim pada: {{ $siswa->wa_sent_at }}">
+                                                <i class="fa-solid fa-check-double me-1"></i> Dibaca
+                                            </span>
+                                        @elseif($siswa->status_wa == 'failed' || $siswa->status_wa == 'gagal')
+                                            <span class="badge bg-danger text-white border border-danger" title="Error: {{ $siswa->wa_error }}">
+                                                <i class="fa-solid fa-circle-xmark me-1"></i> Gagal
+                                            </span>
+                                            <a href="javascript:void(0)" class="btn-show-seragam-log small text-danger mt-1 d-block text-center" data-log="{{ $siswa->wa_error }}" style="font-size: 11px; text-decoration: underline; cursor: pointer;">Lihat Log</a>
+                                        @else
+                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">
+                                                Belum Dikirim
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="d-flex justify-content-center gap-1">
+                                            @if($siswa->status_wa != 'belum_dikirim')
+                                                <button type="button" class="btn btn-outline-primary btn-sm fw-bold py-1 px-2" onclick="kirimPengukuranInstan({{ $siswa->id }})" title="Kirim Ulang">
+                                                    <i class="fa-solid fa-rotate-right me-1"></i> Kirim Ulang
+                                                </button>
+                                                @if(!empty($siswa->wa_message_id))
+                                                    <button type="button" class="btn btn-outline-info btn-sm fw-bold py-1 px-2 btn-check-seragam-status" data-id="{{ $siswa->id }}" title="Cek Status Pengiriman (Meta)">
+                                                        <i class="fa-solid fa-arrows-rotate"></i>
+                                                    </button>
+                                                @endif
+                                            @else
+                                                <button type="button" class="btn btn-success btn-sm fw-bold py-1 px-2" onclick="kirimPengukuranInstan({{ $siswa->id }})">
+                                                    <i class="fa-solid fa-paper-plane me-1"></i> Kirim WA
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                                @empty
+                                <tr>
+                                    <td colspan="7" class="text-center py-5 text-muted">Belum ada target siswa prospek.</td>
+                                </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </form>
+            </div>
+
+            {{-- TAB 4: PENGINGAT TAGIHAN --}}
             <div class="tab-pane fade p-4" id="reminder" role="tabpanel">
                 <div class="alert alert-warning border-0 shadow-sm py-3 mb-4 rounded-3 d-flex align-items-start gap-3 bg-warning bg-opacity-10">
                     <i class="fa-solid fa-triangle-exclamation text-warning mt-1" style="font-size: 20px;"></i>
@@ -692,24 +844,50 @@
 
                         <div class="col-md-12">
                             <label class="form-label fw-bold"><i class="fa-solid fa-shirt text-primary me-1"></i>1. Templat Pesan Penawaran (Menu 2)</label>
+                            <div class="mb-2">
+                                <label class="form-label text-secondary small mb-1">ID Template WABA (Kirimin.id)</label>
+                                <input type="text" name="template_penawaran_id" class="form-control" value="{{ $settings->template_penawaran_id }}" required placeholder="Contoh: seragam_penawaran">
+                            </div>
                             <textarea class="form-control" name="template_penawaran" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_penawaran }}</textarea>
                             <div class="form-text" style="font-size: 11px;">Dikirimkan untuk menawarkan pemesanan seragam ke siswa target.</div>
                         </div>
 
                         <div class="col-md-12">
-                            <label class="form-label fw-bold"><i class="fa-solid fa-circle-exclamation text-warning me-1"></i>2. Templat Pesan Pengingat Tagihan (Menu 3)</label>
+                            <label class="form-label fw-bold"><i class="fa-solid fa-calendar-check text-info me-1"></i>2. Templat Pesan Undangan Pengukuran (Menu 3)</label>
+                            <div class="mb-2">
+                                <label class="form-label text-secondary small mb-1">ID Template WABA (Kirimin.id)</label>
+                                <input type="text" name="template_pengukuran_id" class="form-control" value="{{ $settings->template_pengukuran_id }}" required placeholder="Contoh: seragam_pengukuran">
+                            </div>
+                            <textarea class="form-control" name="template_pengukuran" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_pengukuran }}</textarea>
+                            <div class="form-text" style="font-size: 11px;">Dikirimkan untuk mengundang siswa agar melakukan proses pengukuran seragam.</div>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold"><i class="fa-solid fa-circle-exclamation text-warning me-1"></i>3. Templat Pesan Pengingat Tagihan (Menu 4)</label>
+                            <div class="mb-2">
+                                <label class="form-label text-secondary small mb-1">ID Template WABA (Kirimin.id)</label>
+                                <input type="text" name="template_reminder_id" class="form-control" value="{{ $settings->template_reminder_id }}" required placeholder="Contoh: seragam_reminder">
+                            </div>
                             <textarea class="form-control" name="template_reminder" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_reminder }}</textarea>
                             <div class="form-text" style="font-size: 11px;">Dikirimkan sebagai reminder kepada siswa yang belum melunasi pembayarannya.</div>
                         </div>
 
                         <div class="col-md-12">
-                            <label class="form-label fw-bold"><i class="fa-solid fa-check-double text-success me-1"></i>3. Templat Penerimaan / Konfirmasi Pesanan (Menu 4)</label>
+                            <label class="form-label fw-bold"><i class="fa-solid fa-check-double text-success me-1"></i>4. Templat Penerimaan / Konfirmasi Pesanan (Menu 5)</label>
+                            <div class="mb-2">
+                                <label class="form-label text-secondary small mb-1">ID Template WABA (Kirimin.id)</label>
+                                <input type="text" name="template_konfirmasi_id" class="form-control" value="{{ $settings->template_konfirmasi_id }}" required placeholder="Contoh: seragam_konfirmasi">
+                            </div>
                             <textarea class="form-control" name="template_konfirmasi" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_konfirmasi }}</textarea>
                             <div class="form-text" style="font-size: 11px;">Dikirimkan secara instan jika admin memverifikasi pembayaran bukti transfer seragam.</div>
                         </div>
 
                         <div class="col-md-12">
-                            <label class="form-label fw-bold"><i class="fa-solid fa-circle-xmark text-danger me-1"></i>4. Templat Pesan Penolakan Pembayaran (Menu 4 - Tolak)</label>
+                            <label class="form-label fw-bold"><i class="fa-solid fa-circle-xmark text-danger me-1"></i>5. Templat Pesan Penolakan Pembayaran (Menu 5 - Tolak)</label>
+                            <div class="mb-2">
+                                <label class="form-label text-secondary small mb-1">ID Template WABA (Kirimin.id)</label>
+                                <input type="text" name="template_penolakan_id" class="form-control" value="{{ $settings->template_penolakan_id }}" required placeholder="Contoh: seragam_penolakan">
+                            </div>
                             <textarea class="form-control" name="template_penolakan" rows="5" style="font-family: monospace; font-size: 13px;">{{ $settings->template_penolakan }}</textarea>
                             <div class="form-text" style="font-size: 11px;">Dikirimkan secara instan jika admin menolak konfirmasi pembayaran seragam dan mencentang kirim WA.</div>
                         </div>
@@ -964,6 +1142,27 @@
     </div>
 </div>
 
+{{-- Modal Detail Log WhatsApp Seragam --}}
+<div class="modal fade" id="modalSeragamLogDetail" tabindex="-1" aria-labelledby="modalSeragamLogDetailLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark" id="modalSeragamLogDetailLabel"><i class="fa-solid fa-bug text-danger me-2"></i> Log Error WhatsApp Seragam</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger bg-danger bg-opacity-10 text-danger border-0 rounded-3 mb-3" style="font-size: 13px;">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i> Pesan gagal dikirim karena kesalahan berikut.
+                </div>
+                <pre class="p-3 bg-light rounded-3 text-secondary mb-0" style="font-family: monospace; font-size: 12px; max-height: 250px; overflow-y: auto; white-space: pre-wrap;" id="seragamLogContent"></pre>
+            </div>
+            <div class="modal-footer border-top-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-pill fw-bold" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {{-- Modal Kirim Konfirmasi WA Instan (Tab 4) --}}
 <form id="formKirimKonfirmasi" action="{{ route('seragam.wa.send_konfirmasi') }}" method="POST" style="display:none;">
     @csrf
@@ -1080,7 +1279,145 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // ----------------------------------------
-    // Checkbox Management: Tab 3 (Reminder Tagihan)
+    // Checkbox Management: Tab 3 (Pengukuran)
+    // ----------------------------------------
+    const selectAllPengukuran = document.getElementById('selectAllPengukuran');
+    const checkboxesPengukuran = document.querySelectorAll('.pengukuran-checkbox');
+    const btnBulkPengukuran = document.getElementById('btnBulkPengukuran');
+    const bulkPengukuranCount = document.getElementById('bulkPengukuranCount');
+
+    if (selectAllPengukuran) {
+        selectAllPengukuran.addEventListener('change', function() {
+            checkboxesPengukuran.forEach(cb => cb.checked = selectAllPengukuran.checked);
+            updatePengukuranBulkUI();
+        });
+
+        checkboxesPengukuran.forEach(cb => {
+            cb.addEventListener('change', function() {
+                selectAllPengukuran.checked = (document.querySelectorAll('.pengukuran-checkbox:checked').length === checkboxesPengukuran.length);
+                updatePengukuranBulkUI();
+            });
+        });
+
+        function updatePengukuranBulkUI() {
+            const checkedCount = document.querySelectorAll('.pengukuran-checkbox:checked').length;
+            if (checkedCount > 0) {
+                btnBulkPengukuran.classList.remove('d-none');
+                bulkPengukuranCount.textContent = checkedCount;
+            } else {
+                btnBulkPengukuran.classList.add('d-none');
+            }
+        }
+
+        if (btnBulkPengukuran) {
+            btnBulkPengukuran.addEventListener('click', function(e) {
+                e.preventDefault();
+
+                const tanggal = document.querySelector('#pengukuran input[name="tanggal_pengukuran"]').value;
+                const waktu = document.querySelector('#pengukuran input[name="waktu_pengukuran"]').value;
+                const recipientType = document.querySelector('#pengukuran select[name="recipient_type"]').value;
+
+                if (!tanggal || !waktu) {
+                    alert("Silakan isi Tanggal dan Waktu pengukuran terlebih dahulu!");
+                    return;
+                }
+
+                const checkedCbs = document.querySelectorAll('.pengukuran-checkbox:checked');
+                const ids = Array.from(checkedCbs).map(cb => cb.value);
+
+                if (ids.length === 0) {
+                    alert("Silakan pilih minimal satu siswa!");
+                    return;
+                }
+
+                if (!confirm(`Kirim undangan pengukuran ke ${ids.length} siswa dengan jeda 10 detik antar pesan untuk menghindari dianggap spam oleh Meta? Jendela ini jangan ditutup selama proses berlangsung.`)) {
+                    return;
+                }
+
+                // Hide button during process
+                btnBulkPengukuran.classList.add('d-none');
+                
+                const progressContainer = document.getElementById('progressContainerPengukuran');
+                const progressBar = document.getElementById('progressBarPengukuran');
+                const progressText = document.getElementById('progressTextPengukuran');
+                const progressPercentage = document.getElementById('progressPercentagePengukuran');
+
+                progressContainer.classList.remove('d-none');
+
+                let currentIndex = 0;
+                let successCount = 0;
+                let failCount = 0;
+
+                function processNextSeragam() {
+                    if (currentIndex >= ids.length) {
+                        // Done
+                        progressText.innerHTML = `Selesai! ${successCount} Berhasil, ${failCount} Gagal.`;
+                        progressPercentage.innerHTML = '100%';
+                        progressBar.style.width = '100%';
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 2000);
+                        return;
+                    }
+
+                    const id = ids[currentIndex];
+                    const pct = Math.round((currentIndex / ids.length) * 100);
+
+                    progressBar.style.width = pct + '%';
+                    progressPercentage.innerHTML = pct + '%';
+                    progressText.innerHTML = `Mengirim pesan ${currentIndex + 1} dari ${ids.length}...`;
+
+                    // Highlight row
+                    const checkbox = document.querySelector(`.pengukuran-checkbox[value="${id}"]`);
+                    const row = checkbox ? checkbox.closest('tr') : null;
+                    if (row) {
+                        row.style.backgroundColor = '#f8f9fa';
+                    }
+
+                    fetch("{{ route('seragam.wa.send_pengukuran') }}", {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': "{{ csrf_token() }}",
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            ids: [id],
+                            tanggal_pengukuran: tanggal,
+                            waktu_pengukuran: waktu,
+                            recipient_type: recipientType
+                        })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (row) row.style.backgroundColor = '';
+                        if (data.success) {
+                            successCount++;
+                            updateSeragamStatusBadge(id, data.status);
+                        } else {
+                            failCount++;
+                            updateSeragamStatusBadge(id, 'failed', data.log || data.message);
+                        }
+                    })
+                    .catch(err => {
+                        if (row) row.style.backgroundColor = '';
+                        failCount++;
+                        updateSeragamStatusBadge(id, 'failed', 'Terjadi kesalahan koneksi.');
+                    })
+                    .finally(() => {
+                        currentIndex++;
+                        // 10 seconds delay as requested!
+                        setTimeout(processNextSeragam, 10000);
+                    });
+                }
+
+                processNextSeragam();
+            });
+        }
+    }
+
+    // ----------------------------------------
+    // Checkbox Management: Tab 4 (Reminder Tagihan)
     // ----------------------------------------
     const selectAllReminder = document.getElementById('selectAllReminder');
     const checkboxesReminder = document.querySelectorAll('.reminder-checkbox');
@@ -1163,6 +1500,53 @@ function kirimPenawaranInstan(id) {
     form.submit();
 }
 
+function kirimPengukuranInstan(id) {
+    const tanggal = document.querySelector('#pengukuran input[name="tanggal_pengukuran"]').value;
+    const waktu = document.querySelector('#pengukuran input[name="waktu_pengukuran"]').value;
+
+    if (!tanggal || !waktu) {
+        alert("Silakan isi Tanggal dan Waktu pengukuran terlebih dahulu di bagian atas tab!");
+        return;
+    }
+
+    const form = document.createElement('form');
+    form.action = "{{ route('seragam.wa.send_pengukuran') }}";
+    form.method = 'POST';
+
+    const csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = '_token';
+    csrf.value = "{{ csrf_token() }}";
+    form.appendChild(csrf);
+
+    const inputId = document.createElement('input');
+    inputId.type = 'hidden';
+    inputId.name = 'ids[]';
+    inputId.value = id;
+    form.appendChild(inputId);
+
+    const inputTanggal = document.createElement('input');
+    inputTanggal.type = 'hidden';
+    inputTanggal.name = 'tanggal_pengukuran';
+    inputTanggal.value = tanggal;
+    form.appendChild(inputTanggal);
+
+    const inputWaktu = document.createElement('input');
+    inputWaktu.type = 'hidden';
+    inputWaktu.name = 'waktu_pengukuran';
+    inputWaktu.value = waktu;
+    form.appendChild(inputWaktu);
+
+    const inputRec = document.createElement('input');
+    inputRec.type = 'hidden';
+    inputRec.name = 'recipient_type';
+    inputRec.value = document.querySelector('#pengukuran select[name="recipient_type"]').value;
+    form.appendChild(inputRec);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
 function kirimReminderInstan(id) {
     const form = document.createElement('form');
     form.action = "{{ route('seragam.wa.send_reminder') }}";
@@ -1214,6 +1598,102 @@ function kirimKonfirmasiInstan(pembayaranId) {
         document.getElementById('formKirimKonfirmasi').submit();
     }
 }
+
+function escapeHtml(text) {
+    if (!text) return '';
+    return text
+        .toString()
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+// Check status for Seragam Measurement
+document.querySelectorAll('.btn-check-seragam-status').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const id = this.getAttribute('data-id');
+        checkSeragamWaStatus(id, this);
+    });
+});
+
+function checkSeragamWaStatus(id, btnElement) {
+    btnElement.disabled = true;
+    const originalHtml = btnElement.innerHTML;
+    btnElement.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    
+    fetch(`/admin/seragam-wa/check-status/${id}`, {
+        method: 'GET',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': "{{ csrf_token() }}"
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        btnElement.disabled = false;
+        btnElement.innerHTML = originalHtml;
+        if(data.success) {
+            updateSeragamStatusBadge(id, data.status, data.log || '');
+        } else {
+            alert('Gagal mengecek status: ' + data.message);
+        }
+    })
+    .catch(err => {
+        btnElement.disabled = false;
+        btnElement.innerHTML = originalHtml;
+        alert('Terjadi kesalahan koneksi.');
+    });
+}
+
+function updateSeragamStatusBadge(id, status, logContent = '') {
+    const col = document.getElementById('status-col-seragam-' + id);
+    if(col) {
+        let badgeHtml = '';
+        if(status === 'pending') {
+            badgeHtml = '<span class="badge bg-warning text-dark border border-warning"><i class="fa-solid fa-clock me-1"></i> Pending</span>';
+        } else if(status === 'accepted') {
+            badgeHtml = '<span class="badge bg-secondary text-white border border-secondary"><i class="fa-solid fa-square-check me-1"></i> Diterima</span>';
+        } else if(status === 'sent') {
+            badgeHtml = '<span class="badge bg-info text-dark border border-info"><i class="fa-solid fa-check me-1"></i> Terkirim</span>';
+        } else if(status === 'delivered') {
+            badgeHtml = '<span class="badge bg-success text-white border border-success"><i class="fa-solid fa-check-double me-1"></i> Sampai</span>';
+        } else if(status === 'read') {
+            badgeHtml = '<span class="badge bg-primary text-white border border-primary"><i class="fa-solid fa-check-double me-1"></i> Dibaca</span>';
+        } else if(status === 'failed' || status === 'gagal') {
+            badgeHtml = '<span class="badge bg-danger text-white border border-danger"><i class="fa-solid fa-circle-xmark me-1"></i> Gagal</span>';
+            if (logContent) {
+                badgeHtml += `<a href="javascript:void(0)" class="btn-show-seragam-log small text-danger mt-1 d-block text-center" data-log="${escapeHtml(logContent)}" style="font-size: 11px; text-decoration: underline; cursor: pointer;">Lihat Log</a>`;
+            }
+        } else {
+            badgeHtml = `<span class="badge bg-dark text-white border border-dark">${status.charAt(0).toUpperCase() + status.slice(1)}</span>`;
+        }
+        col.innerHTML = badgeHtml;
+    }
+}
+
+// Show Seragam Log Detail Modal (using event delegation)
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.btn-show-seragam-log');
+    if (btn) {
+        e.preventDefault();
+        const log = btn.getAttribute('data-log');
+        let formattedLog = log;
+        try {
+            const parsed = JSON.parse(log);
+            formattedLog = JSON.stringify(parsed, null, 4);
+        } catch(err) {}
+        
+        document.getElementById('seragamLogContent').textContent = formattedLog || 'Tidak ada log respons.';
+        const modalEl = document.getElementById('modalSeragamLogDetail');
+        let modal = bootstrap.Modal.getInstance(modalEl);
+        if (!modal) {
+            modal = new bootstrap.Modal(modalEl);
+        }
+        modal.show();
+    }
+});
 </script>
 
 @endsection

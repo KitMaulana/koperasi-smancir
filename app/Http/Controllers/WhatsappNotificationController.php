@@ -54,17 +54,27 @@ class WhatsappNotificationController extends Controller
     {
         $request->validate([
             'fonnte_token' => 'nullable|string',
+            'kirimin_api_key' => 'nullable|string',
+            'kirimin_device_id' => 'nullable|string',
             'template_simpanan' => 'required|string',
+            'template_simpanan_id' => 'required|string',
             'template_pinjaman' => 'required|string',
+            'template_pinjaman_id' => 'required|string',
             'template_angsuran' => 'required|string',
+            'template_angsuran_id' => 'required|string',
         ]);
 
         $setting = WhatsAppService::getSettings();
         $setting->update([
             'fonnte_token' => $request->fonnte_token,
+            'kirimin_api_key' => $request->kirimin_api_key,
+            'kirimin_device_id' => $request->kirimin_device_id,
             'template_simpanan' => $request->template_simpanan,
+            'template_simpanan_id' => $request->template_simpanan_id,
             'template_pinjaman' => $request->template_pinjaman,
+            'template_pinjaman_id' => $request->template_pinjaman_id,
             'template_angsuran' => $request->template_angsuran,
+            'template_angsuran_id' => $request->template_angsuran_id,
             'is_active' => $request->has('is_active') ? true : false,
         ]);
 
@@ -78,19 +88,69 @@ class WhatsappNotificationController extends Controller
     {
         $notif = WhatsappNotification::findOrFail($id);
 
-        $result = WhatsAppService::send($notif->no_hp, $notif->pesan);
+        $result = WhatsAppService::send($notif->no_hp, $notif->payload ?? $notif->pesan);
 
-        $notif->status = $result['success'] ? 'sent' : 'failed';
         $notif->response_log = $result['response'];
         $notif->sent_at = now();
+        
+        if ($result['success']) {
+            $notif->status = 'sent';
+            $resData = json_decode($result['response'], true);
+            if (isset($resData['data']['message_id'])) {
+                $notif->message_id = $resData['data']['message_id'];
+            }
+            if (isset($resData['data']['status'])) {
+                $notif->status = $resData['data']['status'];
+            }
+        } else {
+            $notif->status = 'failed';
+        }
+        
         $notif->save();
 
         return response()->json([
             'success' => $result['success'],
             'message' => $result['success'] ? 'Berhasil dikirim' : 'Gagal mengirim',
-            'status' => $notif->status
+            'status' => $notif->status,
+            'log' => $notif->response_log
         ]);
     }
+
+    /**
+     * Check the status of a sent message via AJAX
+     */
+    public function checkStatus($id)
+    {
+        $notif = WhatsappNotification::findOrFail($id);
+
+        if (empty($notif->message_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesan ini tidak memiliki ID pesan dari Kirimin.id.'
+            ]);
+        }
+
+        $result = WhatsAppService::checkStatus($notif->message_id);
+
+        if ($result['success']) {
+            $notif->status = $result['status'];
+            $notif->response_log = $result['response'];
+            $notif->save();
+
+            return response()->json([
+                'success' => true,
+                'status' => $notif->status,
+                'log' => $notif->response_log,
+                'message' => 'Status berhasil diperbarui.'
+            ]);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Gagal mengecek status: ' . ($result['response'] ?? 'Unknown error')
+        ]);
+    }
+
 
     /**
      * Process bulk sending (returns list of pending IDs for frontend to process)

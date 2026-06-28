@@ -361,6 +361,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/wa-notifikasi/settings', [\App\Http\Controllers\WhatsappNotificationController::class, 'settings'])->name('wa-notifikasi.settings');
     Route::post('/admin/wa-notifikasi/settings', [\App\Http\Controllers\WhatsappNotificationController::class, 'saveSettings'])->name('wa-notifikasi.settings.save');
     Route::post('/admin/wa-notifikasi/send/{id}', [\App\Http\Controllers\WhatsappNotificationController::class, 'sendSingle'])->name('wa-notifikasi.send-single');
+    Route::get('/admin/wa-notifikasi/check-status/{id}', [\App\Http\Controllers\WhatsappNotificationController::class, 'checkStatus'])->name('wa-notifikasi.check-status');
     Route::get('/admin/wa-notifikasi/pending-ids', [\App\Http\Controllers\WhatsappNotificationController::class, 'getPendingIds'])->name('wa-notifikasi.pending-ids');
     Route::delete('/admin/wa-notifikasi/{id}', [\App\Http\Controllers\WhatsappNotificationController::class, 'destroy'])->name('wa-notifikasi.destroy');
     Route::post('/admin/wa-notifikasi/bulk-delete', [\App\Http\Controllers\WhatsappNotificationController::class, 'bulkDestroy'])->name('wa-notifikasi.bulk-delete');
@@ -459,6 +460,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/seragam-wa/template', [\App\Http\Controllers\SeragamWaController::class, 'template'])->name('seragam.wa.template');
     Route::post('/seragam-wa/settings', [\App\Http\Controllers\SeragamWaController::class, 'saveSettings'])->name('seragam.wa.settings.save');
     Route::post('/seragam-wa/send-penawaran', [\App\Http\Controllers\SeragamWaController::class, 'sendPenawaran'])->name('seragam.wa.send_penawaran');
+    Route::post('/seragam-wa/send-pengukuran', [\App\Http\Controllers\SeragamWaController::class, 'sendPengukuran'])->name('seragam.wa.send_pengukuran');
+    Route::get('/seragam-wa/check-status/{id}', [\App\Http\Controllers\SeragamWaController::class, 'checkStatus'])->name('seragam.wa.check-status');
     Route::post('/seragam-wa/send-reminder', [\App\Http\Controllers\SeragamWaController::class, 'sendReminder'])->name('seragam.wa.send_reminder');
     Route::post('/seragam-wa/send-konfirmasi', [\App\Http\Controllers\SeragamWaController::class, 'sendKonfirmasi'])->name('seragam.wa.send_konfirmasi');
 

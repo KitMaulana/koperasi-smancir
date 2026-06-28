@@ -17,6 +17,7 @@ class SeragamWaSiswa extends Model
         'status_wa',
         'wa_sent_at',
         'wa_error',
+        'wa_message_id',
     ];
 
     /**

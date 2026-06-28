@@ -303,8 +303,15 @@ class SeragamWaController extends Controller
     {
         $request->validate([
             'template_penawaran' => 'required|string',
+            'template_penawaran_id' => 'required|string',
+            'template_pengukuran' => 'required|string',
+            'template_pengukuran_id' => 'required|string',
             'template_reminder' => 'required|string',
+            'template_reminder_id' => 'required|string',
             'template_konfirmasi' => 'required|string',
+            'template_konfirmasi_id' => 'required|string',
+            'template_penolakan' => 'required|string',
+            'template_penolakan_id' => 'required|string',
         ]);
 
         $settings = SeragamWaSetting::getSettings();
@@ -326,7 +333,6 @@ class SeragamWaController extends Controller
         }
 
         $settings = SeragamWaSetting::getSettings();
-        $template = $settings->template_penawaran;
 
         $successCount = 0;
         $failCount = 0;
@@ -335,12 +341,6 @@ class SeragamWaController extends Controller
         $siswas = SeragamWaSiswa::whereIn('id', $ids)->get();
 
         foreach ($siswas as $siswa) {
-            // Parse template
-            $pesan = $template;
-            $pesan = str_replace('{nama}', $siswa->nama_lengkap, $pesan);
-            $pesan = str_replace('{jalur}', $siswa->jalur_pendaftaran, $pesan);
-            $pesan = str_replace('{link}', url('/pesan-seragam'), $pesan);
-
             $targets = [];
             if (($recipientType == 'anak' || $recipientType == 'keduanya') && !empty($siswa->no_wa_anak)) {
                 $targets[] = $siswa->no_wa_anak;
@@ -362,7 +362,29 @@ class SeragamWaController extends Controller
             $sentToAny = false;
             $errors = [];
             foreach ($targets as $target) {
-                $result = WhatsAppService::send($target, $pesan);
+                // Sanitize phone number to start with 62 format
+                $phone = preg_replace('/[^0-9]/', '', $target);
+                if (str_starts_with($phone, '0')) {
+                    $phone = '62' . substr($phone, 1);
+                } elseif (str_starts_with($phone, '8')) {
+                    $phone = '62' . $phone;
+                }
+
+                $payload = [
+                    'templateId' => $settings->template_penawaran_id ?: 'seragam_penawaran',
+                    'recipients' => [
+                        [
+                            'phoneNumber' => $phone,
+                            'variables' => [
+                                '1' => $siswa->nama_lengkap,
+                                '2' => $siswa->jalur_pendaftaran,
+                                '3' => url('/pesan-seragam')
+                            ]
+                        ]
+                    ]
+                ];
+
+                $result = WhatsAppService::send($target, $payload);
                 if ($result['success']) {
                     $sentToAny = true;
                 } else {
@@ -400,6 +422,178 @@ class SeragamWaController extends Controller
     }
 
     /**
+     * Send uniform measurement invitation (Undangan Pengukuran) WhatsApp messages.
+     */
+    public function sendPengukuran(Request $request)
+    {
+        $ids = $request->input('ids');
+        $recipientType = $request->input('recipient_type', 'keduanya'); // anak, ortu, keduanya
+        $tanggalPengukuran = $request->input('tanggal_pengukuran');
+        $waktuPengukuran = $request->input('waktu_pengukuran');
+
+        if (empty($ids) || !is_array($ids)) {
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'Tidak ada siswa yang dipilih.']);
+            }
+            return back()->with('error', 'Tidak ada siswa yang dipilih.')->with('tab', 'pengukuran');
+        }
+
+        if (empty($tanggalPengukuran) || empty($waktuPengukuran)) {
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'Tanggal dan Waktu pengukuran wajib diisi.']);
+            }
+            return back()->with('error', 'Tanggal dan Waktu pengukuran wajib diisi.')->with('tab', 'pengukuran');
+        }
+
+        $settings = SeragamWaSetting::getSettings();
+
+        $successCount = 0;
+        $failCount = 0;
+        $errorMessage = '';
+
+        $siswas = SeragamWaSiswa::whereIn('id', $ids)->get();
+
+        foreach ($siswas as $siswa) {
+            $targets = [];
+            if (($recipientType == 'anak' || $recipientType == 'keduanya') && !empty($siswa->no_wa_anak)) {
+                $targets[] = $siswa->no_wa_anak;
+            }
+            if (($recipientType == 'ortu' || $recipientType == 'keduanya') && !empty($siswa->no_wa_ortu)) {
+                $targets[] = $siswa->no_wa_ortu;
+            }
+
+            if (empty($targets)) {
+                $failCount++;
+                $siswa->update([
+                    'status_wa' => 'gagal',
+                    'wa_sent_at' => now(),
+                    'wa_error' => 'Nomor WhatsApp tidak terisi / kosong.',
+                ]);
+                continue;
+            }
+
+            $sentToAny = false;
+            $errors = [];
+            foreach ($targets as $target) {
+                // Sanitize phone number to start with 62 format
+                $phone = preg_replace('/[^0-9]/', '', $target);
+                if (str_starts_with($phone, '0')) {
+                    $phone = '62' . substr($phone, 1);
+                } elseif (str_starts_with($phone, '8')) {
+                    $phone = '62' . $phone;
+                }
+
+                $payload = [
+                    'templateId' => $settings->template_pengukuran_id ?: 'seragam_pengukuran',
+                    'recipients' => [
+                        [
+                            'phoneNumber' => $phone,
+                            'variables' => [
+                                '1' => $siswa->nama_lengkap,
+                                '2' => $tanggalPengukuran,
+                                '3' => $waktuPengukuran
+                            ]
+                        ]
+                    ]
+                ];
+
+                $result = WhatsAppService::send($target, $payload);
+                if ($result['success']) {
+                    $sentToAny = true;
+                    $resData = json_decode($result['response'], true);
+                    if (isset($resData['data']['message_id'])) {
+                        $lastMessageId = $resData['data']['message_id'];
+                    }
+                    if (isset($resData['data']['status'])) {
+                        $lastStatus = $resData['data']['status'];
+                    }
+                } else {
+                    $errors[] = $result['response'];
+                }
+            }
+
+            if ($sentToAny) {
+                $successCount++;
+                $siswa->update([
+                    'status_wa' => $lastStatus ?? 'sent',
+                    'wa_sent_at' => now(),
+                    'wa_error' => null,
+                    'wa_message_id' => $lastMessageId ?? null,
+                ]);
+            } else {
+                $failCount++;
+                $errorMessage = implode(' | ', $errors);
+                $siswa->update([
+                    'status_wa' => 'failed',
+                    'wa_sent_at' => now(),
+                    'wa_error' => $errorMessage,
+                    'wa_message_id' => null,
+                ]);
+            }
+        }
+
+        if ($request->ajax()) {
+            $siswa = $siswas->first();
+            return response()->json([
+                'success' => $successCount > 0,
+                'status' => $siswa ? $siswa->status_wa : 'failed',
+                'log' => $siswa ? $siswa->wa_error : $errorMessage,
+                'message' => $successCount > 0 ? "Berhasil mengirimkan undangan." : "Gagal: " . ($errorMessage ?: 'Nomor WhatsApp tidak valid atau kosong.')
+            ]);
+        }
+
+        if ($successCount > 0) {
+            $msg = "Berhasil mengirimkan undangan pengukuran ke {$successCount} siswa.";
+            if ($failCount > 0) {
+                $msg .= " Gagal mengirim ke {$failCount} siswa (Nomor WA tidak valid/belum diisi).";
+            }
+            return back()->with('success', $msg)->with('tab', 'pengukuran');
+        }
+
+        return back()->with('error', 'Gagal mengirimkan undangan pengukuran. ' . ($errorMessage ?: 'Nomor WhatsApp tidak valid atau kosong.'))->with('tab', 'pengukuran');
+    }
+
+    /**
+     * Check the status of a sent measurement message via AJAX
+     */
+    public function checkStatus($id)
+    {
+        $siswa = SeragamWaSiswa::findOrFail($id);
+
+        if (empty($siswa->wa_message_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Siswa ini tidak memiliki ID pesan dari Kirimin.id.'
+            ]);
+        }
+
+        $result = \App\Services\WhatsAppService::checkStatus($siswa->wa_message_id);
+
+        if ($result['success']) {
+            $siswa->status_wa = $result['status'];
+            if ($result['status'] === 'failed') {
+                $siswa->wa_error = $result['response'];
+            } else {
+                $siswa->wa_error = null;
+            }
+            $siswa->save();
+
+            return response()->json([
+                'success' => true,
+                'status' => $siswa->status_wa,
+                'log' => $siswa->wa_error,
+                'message' => 'Status berhasil diperbarui.'
+            ]);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Gagal mengecek status: ' . ($result['response'] ?? 'Unknown error')
+        ]);
+    }
+
+
+    /**
      * Send unpaid (Reminder) WhatsApp messages.
      */
     public function sendReminder(Request $request)
@@ -412,7 +606,6 @@ class SeragamWaController extends Controller
         }
 
         $settings = SeragamWaSetting::getSettings();
-        $template = $settings->template_reminder;
 
         $successCount = 0;
         $failCount = 0;
@@ -449,17 +642,34 @@ class SeragamWaController extends Controller
                 continue;
             }
 
-            // Parse template
             $sisaHutang = $p->getSisaHutang();
-            $pesan = $template;
-            $pesan = str_replace('{nama}', $p->nama_siswa, $pesan);
-            $pesan = str_replace('{nominal}', 'Rp ' . number_format($sisaHutang, 0, ',', '.'), $pesan);
-            $pesan = str_replace('{tagihan}', 'Rp ' . number_format($p->getTargetTagihan(), 0, ',', '.'), $pesan);
 
             $sentToAny = false;
             $errors = [];
             foreach ($targets as $target) {
-                $result = WhatsAppService::send($target, $pesan);
+                // Sanitize phone number to start with 62 format
+                $phone = preg_replace('/[^0-9]/', '', $target);
+                if (str_starts_with($phone, '0')) {
+                    $phone = '62' . substr($phone, 1);
+                } elseif (str_starts_with($phone, '8')) {
+                    $phone = '62' . $phone;
+                }
+
+                $payload = [
+                    'templateId' => $settings->template_reminder_id ?: 'seragam_reminder',
+                    'recipients' => [
+                        [
+                            'phoneNumber' => $phone,
+                            'variables' => [
+                                '1' => $p->nama_siswa,
+                                '2' => 'Rp ' . number_format($sisaHutang, 0, ',', '.'),
+                                '3' => 'Rp ' . number_format($p->getTargetTagihan(), 0, ',', '.')
+                            ]
+                        ]
+                    ]
+                ];
+
+                $result = WhatsAppService::send($target, $payload);
                 if ($result['success']) {
                     $sentToAny = true;
                 } else {
@@ -539,17 +749,32 @@ class SeragamWaController extends Controller
         }
 
         $settings = SeragamWaSetting::getSettings();
-        $template = $settings->template_konfirmasi;
-
-        // Parse template
-        $pesan = $template;
-        $pesan = str_replace('{nama}', $p->nama_siswa, $pesan);
-        $pesan = str_replace('{jadwal_pengukuran}', $p->jadwal_pengukuran ?: 'Segera diinformasikan / menyusul', $pesan);
 
         $sentCount = 0;
         $errors = [];
         foreach ($targets as $target) {
-            $result = WhatsAppService::send($target, $pesan);
+            // Sanitize phone number to start with 62 format
+            $phone = preg_replace('/[^0-9]/', '', $target);
+            if (str_starts_with($phone, '0')) {
+                $phone = '62' . substr($phone, 1);
+            } elseif (str_starts_with($phone, '8')) {
+                $phone = '62' . $phone;
+            }
+
+            $payload = [
+                'templateId' => $settings->template_konfirmasi_id ?: 'seragam_konfirmasi',
+                'recipients' => [
+                    [
+                        'phoneNumber' => $phone,
+                        'variables' => [
+                            '1' => $p->nama_siswa,
+                            '2' => $p->jadwal_pengukuran ?: 'Segera diinformasikan / menyusul'
+                        ]
+                    ]
+                ]
+            ];
+
+            $result = WhatsAppService::send($target, $payload);
             if ($result['success']) {
                 $sentCount++;
             } else {
@@ -603,7 +828,7 @@ class SeragamWaController extends Controller
     public function tolakPembayaran(Request $request, $id)
     {
         $pembayaran = PembayaranSeragam::findOrFail($id);
-        
+
         $request->validate([
             'alasan' => 'required|string|max:255'
         ]);
@@ -637,18 +862,33 @@ class SeragamWaController extends Controller
 
                 if (!empty($targets)) {
                     $settings = SeragamWaSetting::getSettings();
-                    $template = $settings->template_penolakan ?? "Yth. Wali Murid / Siswa {nama},\n\nPembayaran seragam Anda sebesar {nominal} terpaksa kami tolak dengan alasan:\n\"{alasan}\"\n\nSilakan lakukan konfirmasi ulang dengan mengunggah bukti transfer yang valid melalui portal pemesanan online.\n\nTerima kasih,\nKoperasi Budi Utama";
-
-                    // Parse template
-                    $pesan = $template;
-                    $pesan = str_replace('{nama}', $p->nama_siswa, $pesan);
-                    $pesan = str_replace('{nominal}', 'Rp ' . number_format($pembayaran->nominal_transfer ?? $pembayaran->jumlah_bayar, 0, ',', '.'), $pesan);
-                    $pesan = str_replace('{alasan}', $request->alasan, $pesan);
 
                     $sentCount = 0;
                     $errors = [];
                     foreach ($targets as $target) {
-                        $result = \App\Services\WhatsAppService::send($target, $pesan);
+                        // Sanitize phone number to start with 62 format
+                        $phone = preg_replace('/[^0-9]/', '', $target);
+                        if (str_starts_with($phone, '0')) {
+                            $phone = '62' . substr($phone, 1);
+                        } elseif (str_starts_with($phone, '8')) {
+                            $phone = '62' . $phone;
+                        }
+
+                        $payload = [
+                            'templateId' => $settings->template_penolakan_id ?: 'seragam_penolakan',
+                            'recipients' => [
+                                [
+                                    'phoneNumber' => $phone,
+                                    'variables' => [
+                                        '1' => $p->nama_siswa,
+                                        '2' => 'Rp ' . number_format($pembayaran->nominal_transfer ?? $pembayaran->jumlah_bayar, 0, ',', '.'),
+                                        '3' => $request->alasan
+                                    ]
+                                ]
+                            ]
+                        ];
+
+                        $result = \App\Services\WhatsAppService::send($target, $payload);
                         if ($result['success']) {
                             $sentCount++;
                         } else {
