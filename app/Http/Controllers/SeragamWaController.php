@@ -23,6 +23,10 @@ class SeragamWaController extends Controller
         $settings = SeragamWaSetting::getSettings();
         $search = $request->input('search');
         $jalur = $request->input('jalur', 'semua');
+        $perPage = intval($request->input('per_page', 50));
+        if (!in_array($perPage, [10, 20, 50, 100])) {
+            $perPage = 50;
+        }
 
         // Fetch all academic years
         $tahunPelajarans = \App\Models\SettingPenjualanSeragam::orderBy('created_at', 'desc')->get();
@@ -55,7 +59,7 @@ class SeragamWaController extends Controller
                   ->orWhere('jalur_pendaftaran', 'like', "%{$search}%");
             });
         }
-        $siswas = $siswasQuery->orderBy('nama_lengkap', 'asc')->paginate(50, ['*'], 'page_siswa')->withQueryString();
+        $siswas = $siswasQuery->orderBy('nama_lengkap', 'asc')->paginate($perPage, ['*'], 'page_siswa')->withQueryString();
 
         // Tab 3: Pending Payments / Belum Bayar
         $belumBayarList = collect();
@@ -342,6 +346,7 @@ class SeragamWaController extends Controller
             'failedLogs',
             'search', 
             'jalur',
+            'perPage',
             'activeYearSetting',
             'tahunPelajarans',
             'selectedSettingId',

@@ -124,18 +124,30 @@
     </div>
 
     <div class="card-body p-0">
-        {{-- Global Jalur Filter --}}
-        <div class="bg-light border-bottom px-4 py-3 d-flex justify-content-end align-items-center gap-2">
-            <span class="small fw-bold text-secondary"><i class="fa-solid fa-filter me-1"></i> Filter Global Jalur Pendaftaran:</span>
-            <select class="form-select form-select-sm w-auto border border-secondary border-opacity-25 shadow-sm bg-white rounded-pill fw-bold text-dark px-3" onchange="const activeTab = document.querySelector('#waTabs button.active').id.replace('-tab', ''); window.location.href = '{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'search' => $search]) }}&jalur=' + this.value + '&tab=' + activeTab">
-                <option value="semua" {{ $jalur == 'semua' ? 'selected' : '' }}>Semua Jalur</option>
-                <option value="Zonasi" {{ $jalur == 'Zonasi' ? 'selected' : '' }}>Zonasi</option>
-                <option value="Domisili Wilayah" {{ $jalur == 'Domisili Wilayah' ? 'selected' : '' }}>Domisili Wilayah</option>
-                <option value="Afirmasi" {{ $jalur == 'Afirmasi' ? 'selected' : '' }}>Afirmasi</option>
-                <option value="Perpindahan Tugas" {{ $jalur == 'Perpindahan Tugas' ? 'selected' : '' }}>Perpindahan Tugas Orang Tua</option>
-                <option value="Prestasi Akademik" {{ $jalur == 'Prestasi Akademik' ? 'selected' : '' }}>Prestasi Akademik</option>
-                <option value="Prestasi Non-Akademik" {{ $jalur == 'Prestasi Non-Akademik' ? 'selected' : '' }}>Prestasi Non-Akademik</option>
-            </select>
+        {{-- Global Jalur & Limit Filter --}}
+        <div class="bg-light border-bottom px-4 py-3 d-flex flex-wrap justify-content-end align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="small fw-bold text-secondary"><i class="fa-solid fa-list me-1"></i> Tampilkan:</span>
+                <select class="form-select form-select-sm w-auto border border-secondary border-opacity-25 shadow-sm bg-white rounded-pill fw-bold text-dark px-3" onchange="const activeTab = document.querySelector('#waTabs button.active').id.replace('-tab', ''); window.location.href = '{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'search' => $search, 'jalur' => $jalur]) }}&per_page=' + this.value + '&tab=' + activeTab">
+                    <option value="10" {{ $perPage == 10 ? 'selected' : '' }}>10 data</option>
+                    <option value="20" {{ $perPage == 20 ? 'selected' : '' }}>20 data</option>
+                    <option value="50" {{ $perPage == 50 ? 'selected' : '' }}>50 data</option>
+                    <option value="100" {{ $perPage == 100 ? 'selected' : '' }}>100 data</option>
+                </select>
+            </div>
+            
+            <div class="d-flex align-items-center gap-2">
+                <span class="small fw-bold text-secondary"><i class="fa-solid fa-filter me-1"></i> Filter Global Jalur:</span>
+                <select class="form-select form-select-sm w-auto border border-secondary border-opacity-25 shadow-sm bg-white rounded-pill fw-bold text-dark px-3" onchange="const activeTab = document.querySelector('#waTabs button.active').id.replace('-tab', ''); window.location.href = '{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'search' => $search, 'per_page' => $perPage]) }}&jalur=' + this.value + '&tab=' + activeTab">
+                    <option value="semua" {{ $jalur == 'semua' ? 'selected' : '' }}>Semua Jalur</option>
+                    <option value="Zonasi" {{ $jalur == 'Zonasi' ? 'selected' : '' }}>Zonasi</option>
+                    <option value="Domisili Wilayah" {{ $jalur == 'Domisili Wilayah' ? 'selected' : '' }}>Domisili Wilayah</option>
+                    <option value="Afirmasi" {{ $jalur == 'Afirmasi' ? 'selected' : '' }}>Afirmasi</option>
+                    <option value="Perpindahan Tugas" {{ $jalur == 'Perpindahan Tugas' ? 'selected' : '' }}>Perpindahan Tugas Orang Tua</option>
+                    <option value="Prestasi Akademik" {{ $jalur == 'Prestasi Akademik' ? 'selected' : '' }}>Prestasi Akademik</option>
+                    <option value="Prestasi Non-Akademik" {{ $jalur == 'Prestasi Non-Akademik' ? 'selected' : '' }}>Prestasi Non-Akademik</option>
+                </select>
+            </div>
         </div>
 
         <div class="tab-content" id="waTabsContent">
@@ -165,10 +177,11 @@
                     <form action="{{ route('seragam.wa.index') }}" method="GET" class="d-flex align-items-center flex-grow-1 max-width-md" style="max-width: 320px;">
                         <input type="hidden" name="setting_id" value="{{ $selectedSettingId }}">
                         <input type="hidden" name="jalur" value="{{ $jalur }}">
+                        <input type="hidden" name="per_page" value="{{ $perPage }}">
                         <div class="input-group input-group-sm">
                             <input type="text" name="search" class="form-control" placeholder="Cari nama atau jalur..." value="{{ $search }}">
                             @if($search)
-                                <a href="{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'jalur' => $jalur]) }}" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" type="button">
+                                <a href="{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'jalur' => $jalur, 'per_page' => $perPage]) }}" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" type="button">
                                     <i class="fa-solid fa-xmark"></i>
                                 </a>
                             @endif
@@ -350,6 +363,9 @@
                             </tbody>
                         </table>
                     </div>
+                    <div class="mt-3 px-3 mb-4">
+                        {{ $siswas->links('pagination::bootstrap-5') }}
+                    </div>
                 </form>
             </div>
 
@@ -496,6 +512,9 @@
                                 @endforelse
                             </tbody>
                         </table>
+                    </div>
+                    <div class="mt-3 px-3 mb-4">
+                        {{ $siswas->links('pagination::bootstrap-5') }}
                     </div>
                 </form>
             </div>
