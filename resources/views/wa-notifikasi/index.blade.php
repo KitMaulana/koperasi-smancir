@@ -410,7 +410,7 @@
             .then(data => {
                 if(data.success) {
                     successCount++;
-                    if(row) updateRowSuccess(id);
+                    if(row) updateRowSuccess(id, true);
                 } else {
                     failCount++;
                     if(row) updateRowFail(id, data.log || data.message || 'Gagal mengirim pesan.');
@@ -535,7 +535,7 @@
             });
         }
 
-        function updateRowSuccess(id) {
+        function updateRowSuccess(id, isBulk = false) {
             const col = document.getElementById('status-col-' + id);
             if(col) {
                 col.innerHTML = '<span class="badge bg-success rounded-pill"><i class="fa-solid fa-check-double me-1"></i> Terkirim</span><div class="small text-secondary mt-1">Baru Saja</div>';
@@ -545,9 +545,11 @@
                 row.style.backgroundColor = '';
             }
             
-            setTimeout(() => {
-                window.location.reload();
-            }, 1000);
+            if (!isBulk) {
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            }
         }
 
         function updateRowFail(id, logContent = '') {

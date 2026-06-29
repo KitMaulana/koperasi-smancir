@@ -20,14 +20,18 @@ class WhatsappNotificationController extends Controller
         $query = WhatsappNotification::with('anggota')->orderBy('created_at', 'desc');
         
         if ($status != 'semua') {
-            $query->where('status', $status);
+            if ($status == 'sent') {
+                $query->whereIn('status', ['sent', 'accepted', 'delivered', 'read']);
+            } else {
+                $query->where('status', $status);
+            }
         }
 
         if ($jenis_transaksi != 'semua') {
             $query->where('jenis_transaksi', $jenis_transaksi);
         }
 
-        $notifications = $query->paginate(50);
+        $notifications = $query->paginate(50)->withQueryString();
         
         $pendingQuery = WhatsappNotification::where('status', 'pending');
         if ($jenis_transaksi != 'semua') {

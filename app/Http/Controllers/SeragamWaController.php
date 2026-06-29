@@ -22,6 +22,7 @@ class SeragamWaController extends Controller
     {
         $settings = SeragamWaSetting::getSettings();
         $search = $request->input('search');
+        $jalur = $request->input('jalur', 'semua');
 
         // Fetch all academic years
         $tahunPelajarans = \App\Models\SettingPenjualanSeragam::orderBy('created_at', 'desc')->get();
@@ -42,6 +43,10 @@ class SeragamWaController extends Controller
             $siswasQuery->where('setting_id', $selectedSettingId);
         } else {
             $siswasQuery->whereNull('setting_id');
+        }
+
+        if ($jalur && $jalur !== 'semua') {
+            $siswasQuery->where('jalur_pendaftaran', $jalur);
         }
 
         if ($search) {
@@ -70,7 +75,14 @@ class SeragamWaController extends Controller
                         ->where('setting_id', $selectedSettingId)
                         ->first()
                         ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$p->nama_siswa}%")->first();
-                        
+                    
+                    if ($jalur && $jalur !== 'semua') {
+                        $jalurSiswa = $match ? $match->jalur_pendaftaran : null;
+                        if ($jalurSiswa !== $jalur) {
+                            continue;
+                        }
+                    }
+
                     $waAnak = $match ? $match->no_wa_anak : null;
                     $waOrtu = $match ? $match->no_wa_ortu : null;
 
@@ -100,15 +112,23 @@ class SeragamWaController extends Controller
             });
         }
 
-        $pendingPayments = $pendingPaymentsQuery->orderBy('created_at', 'desc')->get();
+        $pendingPaymentsRaw = $pendingPaymentsQuery->orderBy('created_at', 'desc')->get();
+        $pendingPayments = collect();
 
-        foreach ($pendingPayments as $payment) {
+        foreach ($pendingPaymentsRaw as $payment) {
             if ($payment->penjualan) {
                 $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")
                     ->where('setting_id', $selectedSettingId)
                     ->first()
                     ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")->first();
-                    
+                
+                if ($jalur && $jalur !== 'semua') {
+                    $jalurSiswa = $match ? $match->jalur_pendaftaran : null;
+                    if ($jalurSiswa !== $jalur) {
+                        continue;
+                    }
+                }
+
                 $waAnak = $match ? $match->no_wa_anak : null;
                 $waOrtu = $match ? $match->no_wa_ortu : null;
 
@@ -119,6 +139,7 @@ class SeragamWaController extends Controller
 
                 $payment->wa_anak = $waAnak;
                 $payment->wa_ortu = $waOrtu;
+                $pendingPayments->push($payment);
             }
         }
 
@@ -136,15 +157,23 @@ class SeragamWaController extends Controller
             });
         }
 
-        $verifiedPayments = $verifiedPaymentsQuery->orderBy('updated_at', 'desc')->get();
+        $verifiedPaymentsRaw = $verifiedPaymentsQuery->orderBy('updated_at', 'desc')->get();
+        $verifiedPayments = collect();
 
-        foreach ($verifiedPayments as $payment) {
+        foreach ($verifiedPaymentsRaw as $payment) {
             if ($payment->penjualan) {
                 $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")
                     ->where('setting_id', $selectedSettingId)
                     ->first()
                     ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")->first();
-                    
+                
+                if ($jalur && $jalur !== 'semua') {
+                    $jalurSiswa = $match ? $match->jalur_pendaftaran : null;
+                    if ($jalurSiswa !== $jalur) {
+                        continue;
+                    }
+                }
+
                 $waAnak = $match ? $match->no_wa_anak : null;
                 $waOrtu = $match ? $match->no_wa_ortu : null;
 
@@ -155,6 +184,7 @@ class SeragamWaController extends Controller
 
                 $payment->wa_anak = $waAnak;
                 $payment->wa_ortu = $waOrtu;
+                $verifiedPayments->push($payment);
             }
         }
 
@@ -169,15 +199,23 @@ class SeragamWaController extends Controller
             });
         }
 
-        $confirmedPayments = $confirmedPaymentsQuery->orderBy('updated_at', 'desc')->get();
+        $confirmedPaymentsRaw = $confirmedPaymentsQuery->orderBy('updated_at', 'desc')->get();
+        $confirmedPayments = collect();
 
-        foreach ($confirmedPayments as $payment) {
+        foreach ($confirmedPaymentsRaw as $payment) {
             if ($payment->penjualan) {
                 $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")
                     ->where('setting_id', $selectedSettingId)
                     ->first()
                     ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$payment->penjualan->nama_siswa}%")->first();
-                    
+                
+                if ($jalur && $jalur !== 'semua') {
+                    $jalurSiswa = $match ? $match->jalur_pendaftaran : null;
+                    if ($jalurSiswa !== $jalur) {
+                        continue;
+                    }
+                }
+
                 $waAnak = $match ? $match->no_wa_anak : null;
                 $waOrtu = $match ? $match->no_wa_ortu : null;
 
@@ -188,8 +226,106 @@ class SeragamWaController extends Controller
 
                 $payment->wa_anak = $waAnak;
                 $payment->wa_ortu = $waOrtu;
+                $confirmedPayments->push($payment);
             }
         }
+
+        // Section 4: Failed Logs
+        $failedProspeks = SeragamWaSiswa::query();
+        if ($selectedSettingId) {
+            $failedProspeks->where('setting_id', $selectedSettingId);
+        }
+        $failedProspeks = $failedProspeks->where('status_wa', 'gagal')
+            ->orderBy('wa_sent_at', 'desc')
+            ->get();
+
+        $failedReminders = PenjualanSeragam::query();
+        if ($selectedSettingId) {
+            $failedReminders->where('setting_id', $selectedSettingId);
+        }
+        $failedReminders = $failedReminders->where('status_wa_reminder', 'gagal')
+            ->orderBy('wa_reminder_sent_at', 'desc')
+            ->get();
+
+        $failedConfirmations = PembayaranSeragam::where('status', 'verified')
+            ->where('status_wa_konfirmasi', 'gagal');
+        if ($selectedSettingId) {
+            $failedConfirmations->whereHas('penjualan', function($q) use ($selectedSettingId) {
+                $q->where('setting_id', $selectedSettingId);
+            });
+        }
+        $failedConfirmations = $failedConfirmations->orderBy('wa_konfirmasi_sent_at', 'desc')->get();
+
+        $failedLogs = collect();
+
+        foreach ($failedProspeks as $fp) {
+            $failedLogs->push((object)[
+                'id' => $fp->id,
+                'type' => 'prospek',
+                'nama_penerima' => $fp->nama_lengkap,
+                'no_wa_anak' => $fp->no_wa_anak,
+                'no_wa_ortu' => $fp->no_wa_ortu,
+                'waktu_gagal' => $fp->wa_sent_at ? \Carbon\Carbon::parse($fp->wa_sent_at) : null,
+                'error_msg' => $fp->wa_error,
+                'original_model' => $fp
+            ]);
+        }
+
+        foreach ($failedReminders as $fr) {
+            $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$fr->nama_siswa}%")
+                ->where('setting_id', $selectedSettingId)
+                ->first()
+                ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$fr->nama_siswa}%")->first();
+                
+            $waAnak = $match ? $match->no_wa_anak : null;
+            $waOrtu = $match ? $match->no_wa_ortu : null;
+
+            if (!$waAnak) {
+                $memberMatch = Anggota::where('nama_anggota', 'like', "%{$fr->nama_siswa}%")->first();
+                $waAnak = $memberMatch ? $memberMatch->no_hp : null;
+            }
+
+            $failedLogs->push((object)[
+                'id' => $fr->id,
+                'type' => 'reminder',
+                'nama_penerima' => $fr->nama_siswa,
+                'no_wa_anak' => $waAnak,
+                'no_wa_ortu' => $waOrtu,
+                'waktu_gagal' => $fr->wa_reminder_sent_at ? \Carbon\Carbon::parse($fr->wa_reminder_sent_at) : null,
+                'error_msg' => $fr->wa_reminder_error,
+                'original_model' => $fr
+            ]);
+        }
+
+        foreach ($failedConfirmations as $fc) {
+            if ($fc->penjualan) {
+                $match = SeragamWaSiswa::where('nama_lengkap', 'like', "%{$fc->penjualan->nama_siswa}%")
+                    ->where('setting_id', $selectedSettingId)
+                    ->first()
+                    ?? SeragamWaSiswa::where('nama_lengkap', 'like', "%{$fc->penjualan->nama_siswa}%")->first();
+                    
+                $waAnak = $match ? $match->no_wa_anak : null;
+                $waOrtu = $match ? $match->no_wa_ortu : null;
+
+                if (!$waAnak) {
+                    $memberMatch = Anggota::where('nama_anggota', 'like', "%{$fc->penjualan->nama_siswa}%")->first();
+                    $waAnak = $memberMatch ? $memberMatch->no_hp : null;
+                }
+
+                $failedLogs->push((object)[
+                    'id' => $fc->id,
+                    'type' => 'konfirmasi',
+                    'nama_penerima' => $fc->penjualan->nama_siswa,
+                    'no_wa_anak' => $waAnak,
+                    'no_wa_ortu' => $waOrtu,
+                    'waktu_gagal' => $fc->wa_konfirmasi_sent_at ? \Carbon\Carbon::parse($fc->wa_konfirmasi_sent_at) : null,
+                    'error_msg' => $fc->wa_konfirmasi_error,
+                    'original_model' => $fc
+                ]);
+            }
+        }
+
+        $failedLogs = $failedLogs->sortByDesc('waktu_gagal');
 
         // Stats for the Year selector card
         $totalProspek = $selectedSettingId ? SeragamWaSiswa::where('setting_id', $selectedSettingId)->count() : 0;
@@ -203,7 +339,9 @@ class SeragamWaController extends Controller
             'pendingPayments', 
             'verifiedPayments',
             'confirmedPayments',
+            'failedLogs',
             'search', 
+            'jalur',
             'activeYearSetting',
             'tahunPelajarans',
             'selectedSettingId',

@@ -346,6 +346,7 @@
                         <select name="jalur_masuk" class="form-select">
                             <option value="">- Pilih Jalur -</option>
                             <option value="Zonasi">Zonasi</option>
+                            <option value="Domisili Wilayah">Domisili Wilayah</option>
                             <option value="Prestasi">Prestasi</option>
                             <option value="Afirmasi">Afirmasi</option>
                             <option value="Perpindahan Tugas">Perpindahan Tugas</option>

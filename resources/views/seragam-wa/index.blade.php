@@ -111,10 +111,33 @@
                     <i class="fa-solid fa-gears me-1"></i> 6. Edit Templat WA
                 </button>
             </li>
+            <li class="nav-item ms-1" role="presentation">
+                <button class="nav-link fw-bold px-3 py-2 rounded-pill text-danger position-relative" id="failed-logs-tab" data-bs-toggle="tab" data-bs-target="#failed-logs" type="button" role="tab">
+                    <i class="fa-solid fa-circle-exclamation me-1"></i> 7. Log Gagal Kirim
+                    @php $failedCount = $failedLogs->count(); @endphp
+                    @if($failedCount > 0)
+                        <span class="badge bg-danger rounded-pill ms-1" style="font-size: 10px;">{{ $failedCount }}</span>
+                    @endif
+                </button>
+            </li>
         </ul>
     </div>
 
     <div class="card-body p-0">
+        {{-- Global Jalur Filter --}}
+        <div class="bg-light border-bottom px-4 py-3 d-flex justify-content-end align-items-center gap-2">
+            <span class="small fw-bold text-secondary"><i class="fa-solid fa-filter me-1"></i> Filter Global Jalur Pendaftaran:</span>
+            <select class="form-select form-select-sm w-auto border border-secondary border-opacity-25 shadow-sm bg-white rounded-pill fw-bold text-dark px-3" onchange="const activeTab = document.querySelector('#waTabs button.active').id.replace('-tab', ''); window.location.href = '{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'search' => $search]) }}&jalur=' + this.value + '&tab=' + activeTab">
+                <option value="semua" {{ $jalur == 'semua' ? 'selected' : '' }}>Semua Jalur</option>
+                <option value="Zonasi" {{ $jalur == 'Zonasi' ? 'selected' : '' }}>Zonasi</option>
+                <option value="Domisili Wilayah" {{ $jalur == 'Domisili Wilayah' ? 'selected' : '' }}>Domisili Wilayah</option>
+                <option value="Afirmasi" {{ $jalur == 'Afirmasi' ? 'selected' : '' }}>Afirmasi</option>
+                <option value="Perpindahan Tugas" {{ $jalur == 'Perpindahan Tugas' ? 'selected' : '' }}>Perpindahan Tugas Orang Tua</option>
+                <option value="Prestasi Akademik" {{ $jalur == 'Prestasi Akademik' ? 'selected' : '' }}>Prestasi Akademik</option>
+                <option value="Prestasi Non-Akademik" {{ $jalur == 'Prestasi Non-Akademik' ? 'selected' : '' }}>Prestasi Non-Akademik</option>
+            </select>
+        </div>
+
         <div class="tab-content" id="waTabsContent">
 
             {{-- TAB 1: INPUT DATA SISWA --}}
@@ -141,10 +164,11 @@
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <form action="{{ route('seragam.wa.index') }}" method="GET" class="d-flex align-items-center flex-grow-1 max-width-md" style="max-width: 320px;">
                         <input type="hidden" name="setting_id" value="{{ $selectedSettingId }}">
+                        <input type="hidden" name="jalur" value="{{ $jalur }}">
                         <div class="input-group input-group-sm">
                             <input type="text" name="search" class="form-control" placeholder="Cari nama atau jalur..." value="{{ $search }}">
                             @if($search)
-                                <a href="{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId]) }}" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" type="button">
+                                <a href="{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'jalur' => $jalur]) }}" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" type="button">
                                     <i class="fa-solid fa-xmark"></i>
                                 </a>
                             @endif
@@ -901,6 +925,101 @@
                 </form>
             </div>
 
+            {{-- TAB 7: LOG GAGAL KIRIM --}}
+            <div class="tab-pane fade p-4" id="failed-logs" role="tabpanel">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+                    <div>
+                        <h5 class="fw-bold mb-1 text-danger"><i class="fa-solid fa-circle-exclamation me-2"></i>Log Pesan WhatsApp Gagal Kirim</h5>
+                        <p class="text-muted mb-0" style="font-size: 12px;">Daftar pengiriman pesan WhatsApp ke siswa/orang tua yang gagal dalam lingkup pengelolaan seragam</p>
+                    </div>
+                </div>
+
+                <div class="table-responsive rounded shadow-sm border">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr style="font-size: 12px;">
+                                <th class="text-center" width="50">NO</th>
+                                <th>PENERIMA</th>
+                                <th>TIPE PESAN</th>
+                                <th>NO WHATSAPP ANAK</th>
+                                <th>NO WHATSAPP ORANG TUA</th>
+                                <th>LOG ERROR</th>
+                                <th>WAKTU GAGAL</th>
+                                <th class="text-center" width="220">AKSI</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($failedLogs as $index => $log)
+                            <tr style="font-size: 13px;">
+                                <td class="text-center fw-bold text-secondary">{{ $index + 1 }}</td>
+                                <td class="fw-bold text-dark">{{ $log->nama_penerima }}</td>
+                                <td>
+                                    @if($log->type == 'prospek')
+                                        <span class="badge bg-primary text-white rounded-pill" style="font-size: 11px;">Penawaran / Undangan</span>
+                                    @elseif($log->type == 'reminder')
+                                        <span class="badge bg-warning text-dark rounded-pill" style="font-size: 11px;">Pengingat Tagihan</span>
+                                    @elseif($log->type == 'konfirmasi')
+                                        <span class="badge bg-success text-white rounded-pill" style="font-size: 11px;">Konfirmasi Pesanan</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($log->no_wa_anak)
+                                        <a href="https://wa.me/{{ $log->no_wa_anak }}" target="_blank" class="text-decoration-none text-success fw-bold">
+                                            <i class="fa-brands fa-whatsapp me-1"></i>+{{ $log->no_wa_anak }}
+                                        </a>
+                                    @else
+                                        <span class="text-muted italic" style="font-style: italic;">Kosong</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($log->no_wa_ortu)
+                                        <a href="https://wa.me/{{ $log->no_wa_ortu }}" target="_blank" class="text-decoration-none text-success fw-bold">
+                                            <i class="fa-brands fa-whatsapp me-1"></i>+{{ $log->no_wa_ortu }}
+                                        </a>
+                                    @else
+                                        <span class="text-muted italic" style="font-style: italic;">Kosong</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="text-danger" style="font-size: 12px; max-width: 300px; max-height: 80px; overflow-y: auto; white-space: pre-wrap;" title="{{ $log->error_msg }}">{{ $log->error_msg ?? 'Unknown error' }}</div>
+                                </td>
+                                <td>
+                                    <span class="text-secondary" style="font-size: 12px;">{{ $log->waktu_gagal ? $log->waktu_gagal->format('d/m/Y H:i') : '-' }}</span>
+                                </td>
+                                <td class="text-center">
+                                    <div class="d-flex flex-wrap justify-content-center gap-1">
+                                        @if($log->type == 'prospek')
+                                            <button type="button" class="btn btn-outline-primary btn-sm fw-bold py-1 px-2" onclick="kirimPenawaranInstan({{ $log->id }})" title="Kirim Penawaran Ulang">
+                                                <i class="fa-solid fa-rotate-right me-1"></i> Penawaran
+                                            </button>
+                                            <button type="button" class="btn btn-outline-info btn-sm fw-bold py-1 px-2" onclick="kirimPengukuranInstanLog({{ $log->id }})" title="Kirim Undangan Ulang">
+                                                <i class="fa-solid fa-rotate-right me-1"></i> Undangan
+                                            </button>
+                                        @elseif($log->type == 'reminder')
+                                            <button type="button" class="btn btn-outline-warning btn-sm fw-bold py-1 px-2" onclick="kirimReminderInstanLog({{ $log->id }})" title="Kirim Pengingat Ulang">
+                                                <i class="fa-solid fa-rotate-right me-1"></i> Pengingat
+                                            </button>
+                                        @elseif($log->type == 'konfirmasi')
+                                            <button type="button" class="btn btn-outline-success btn-sm fw-bold py-1 px-2" onclick="kirimKonfirmasiInstan({{ $log->id }})" title="Kirim Konfirmasi Ulang">
+                                                <i class="fa-solid fa-rotate-right me-1"></i> Konfirmasi
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                            @empty
+                            <tr>
+                                <td colspan="8" class="text-center py-4 text-secondary">
+                                    <i class="fa-regular fa-face-smile fs-2 mb-2 text-success"></i>
+                                    <p class="mb-0 fw-bold">Luar biasa! Tidak ada pengiriman WA yang gagal.</p>
+                                </td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
         </div>
     </div>
 </div>
@@ -958,6 +1077,7 @@
                         <label class="form-label fw-bold">Jalur Pendaftaran</label>
                         <select name="jalur_pendaftaran" class="form-select" required>
                             <option value="Zonasi">Zonasi</option>
+                            <option value="Domisili Wilayah">Domisili Wilayah</option>
                             <option value="Afirmasi">Afirmasi</option>
                             <option value="Perpindahan Tugas">Perpindahan Tugas Orang Tua</option>
                             <option value="Prestasi Akademik">Prestasi Akademik</option>
@@ -1003,6 +1123,7 @@
                         <label class="form-label fw-bold">Jalur Pendaftaran</label>
                         <select name="jalur_pendaftaran" id="editJalur" class="form-select" required>
                             <option value="Zonasi">Zonasi</option>
+                            <option value="Domisili Wilayah">Domisili Wilayah</option>
                             <option value="Afirmasi">Afirmasi</option>
                             <option value="Perpindahan Tugas">Perpindahan Tugas Orang Tua</option>
                             <option value="Prestasi Akademik">Prestasi Akademik</option>
@@ -1568,6 +1689,84 @@ function kirimReminderInstan(id) {
     inputRec.type = 'hidden';
     inputRec.name = 'recipient_type';
     inputRec.value = document.querySelector('#reminder select[name="recipient_type"]').value;
+    form.appendChild(inputRec);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function kirimPengukuranInstanLog(id) {
+    const tanggalInput = document.querySelector('#pengukuran input[name="tanggal_pengukuran"]');
+    const waktuInput = document.querySelector('#pengukuran input[name="waktu_pengukuran"]');
+    const tanggal = tanggalInput ? tanggalInput.value : '';
+    const waktu = waktuInput ? waktuInput.value : '';
+
+    if (!tanggal || !waktu) {
+        alert("Silakan isi Tanggal dan Waktu pengukuran terlebih dahulu di tab '3. Undang Pengukuran'!");
+        return;
+    }
+    
+    const form = document.createElement('form');
+    form.action = "{{ route('seragam.wa.send_pengukuran') }}";
+    form.method = 'POST';
+
+    const csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = '_token';
+    csrf.value = "{{ csrf_token() }}";
+    form.appendChild(csrf);
+
+    const inputId = document.createElement('input');
+    inputId.type = 'hidden';
+    inputId.name = 'ids[]';
+    inputId.value = id;
+    form.appendChild(inputId);
+
+    const inputTanggal = document.createElement('input');
+    inputTanggal.type = 'hidden';
+    inputTanggal.name = 'tanggal_pengukuran';
+    inputTanggal.value = tanggal;
+    form.appendChild(inputTanggal);
+
+    const inputWaktu = document.createElement('input');
+    inputWaktu.type = 'hidden';
+    inputWaktu.name = 'waktu_pengukuran';
+    inputWaktu.value = waktu;
+    form.appendChild(inputWaktu);
+
+    const inputRec = document.createElement('input');
+    inputRec.type = 'hidden';
+    inputRec.name = 'recipient_type';
+    const recSelect = document.querySelector('#pengukuran select[name="recipient_type"]');
+    inputRec.value = recSelect ? recSelect.value : 'keduanya';
+    form.appendChild(inputRec);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function kirimReminderInstanLog(id) {
+    const form = document.createElement('form');
+    form.action = "{{ route('seragam.wa.send_reminder') }}";
+    form.method = 'POST';
+
+    const csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = '_token';
+    csrf.value = "{{ csrf_token() }}";
+    form.appendChild(csrf);
+
+    const inputId = document.createElement('input');
+    inputId.type = 'hidden';
+    inputId.name = 'ids[]';
+    inputId.value = id;
+    form.appendChild(inputId);
+
+    const inputRec = document.createElement('input');
+    inputRec.type = 'hidden';
+    inputRec.name = 'recipient_type';
+    const recSelect = document.querySelector('#reminder select[name="recipient_type"]');
+    inputRec.value = recSelect ? recSelect.value : 'keduanya';
     form.appendChild(inputRec);
 
     document.body.appendChild(form);
