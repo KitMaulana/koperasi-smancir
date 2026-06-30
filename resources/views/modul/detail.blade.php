@@ -24,6 +24,12 @@
             <a href="{{ route('modul.export', $setting->id) }}" class="btn btn-success fw-bold px-3" style="border-radius: 8px; font-size: 13px;">
                 <i class="fa-solid fa-file-excel me-1"></i> Export Excel
             </a>
+            <a href="{{ route('modul.export_pdf', array_merge(['settingId' => $setting->id], request()->query())) }}" class="btn btn-danger fw-bold px-3" style="border-radius: 8px; font-size: 13px;">
+                <i class="fa-solid fa-file-pdf me-1"></i> Export PDF
+            </a>
+            <button type="button" class="btn btn-secondary fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalRekapKeuangan" style="border-radius: 8px; font-size: 13px;">
+                <i class="fa-solid fa-receipt me-1"></i> Laporan Keuangan
+            </button>
             <button type="button" class="btn btn-outline-primary fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalImport" style="border-radius: 8px; font-size: 13px;">
                 <i class="fa-solid fa-file-import me-1"></i> Import Data
             </button>
@@ -299,6 +305,48 @@
             </div>
         </div>
         @endif
+    </div>
+</div>
+
+{{-- Modal Rekap Keuangan --}}
+<div class="modal fade" id="modalRekapKeuangan" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="{{ route('modul.rekap_keuangan_pdf', $setting->id) }}" method="GET" target="_blank">
+            <div class="modal-content" style="border-radius: 12px;">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h5 class="modal-title fw-bold">Cetak Laporan Rekapitulasi Keuangan</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Pilih Periode</label>
+                        <select name="period" id="rekap_period" class="form-select" onchange="toggleCustomDates(this.value)">
+                            <option value="today">Hari Ini</option>
+                            <option value="this_week">Minggu Ini</option>
+                            <option value="this_month">Bulan Ini</option>
+                            <option value="this_year">Tahun Ini</option>
+                            <option value="custom">Kustom Tanggal</option>
+                        </select>
+                    </div>
+                    <div id="custom_date_inputs" class="row g-2 d-none">
+                        <div class="col-6">
+                            <label class="form-label fw-bold">Dari Tanggal</label>
+                            <input type="date" name="start_date" id="rekap_start_date" class="form-control" value="{{ date('Y-m-d') }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-bold">Sampai Tanggal</label>
+                            <input type="date" name="end_date" id="rekap_end_date" class="form-control" value="{{ date('Y-m-d') }}">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal" style="border-radius: 8px;">Batal</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4" style="border-radius: 8px;">
+                        <i class="fa-solid fa-print me-1"></i> Cetak PDF
+                    </button>
+                </div>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -789,6 +837,15 @@ function deletePayment(id) {
             if(data.success) refreshHistori(currentPenjualanId);
             else alert(data.message || 'Gagal menghapus');
       });
+}
+
+function toggleCustomDates(value) {
+    const customDiv = document.getElementById('custom_date_inputs');
+    if (value === 'custom') {
+        customDiv.classList.remove('d-none');
+    } else {
+        customDiv.classList.add('d-none');
+    }
 }
 </script>
 

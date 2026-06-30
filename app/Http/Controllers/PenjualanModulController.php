@@ -9,6 +9,7 @@ use App\Models\PembayaranModul;
 use App\Imports\ModulImport;
 use App\Exports\ModulExport;
 use Maatwebsite\Excel\Facades\Excel;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class PenjualanModulController extends Controller
 {
@@ -503,5 +504,161 @@ class PenjualanModulController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Export PDF of students (F4 Landscape)
+     */
+    public function exportPdf(Request $request, $settingId)
+    {
+        $setting = SettingModulPelajaran::findOrFail($settingId);
+        $jenisList = $setting->getJenisModulList();
+
+        $search = $request->input('search');
+        $filterKelas = $request->input('filter_kelas');
+        $filterStatus = $request->input('filter_status');
+        $filterJalur = $request->input('filter_jalur');
+        $sortBy = $request->input('sort_by', 'nama_siswa');
+        $sortOrder = $request->input('sort_order', 'asc');
+
+        $query = PenjualanModul::where('setting_id', $settingId)
+            ->with(['pembayarans'])
+            ->withSum(['pembayarans'], 'jumlah_bayar');
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_siswa', 'like', "%{$search}%")
+                    ->orWhere('asal_smp', 'like', "%{$search}%");
+            });
+        }
+
+        if ($filterKelas) {
+            if ($filterKelas === 'belum_ada') {
+                $query->where(function ($q) {
+                    $q->whereNull('kelas')->orWhere('kelas', '');
+                });
+            } else {
+                $query->where('kelas', $filterKelas);
+            }
+        }
+
+        if ($filterStatus) {
+            $hargaPaket = $setting->harga_paket;
+            if ($filterStatus === 'lunas') {
+                $query->where(function ($q) use ($hargaPaket) {
+                    $q->where(function ($sq) use ($hargaPaket) {
+                        $sq->where('beli_paket', 1)
+                            ->whereRaw('(SELECT COALESCE(SUM(jumlah_bayar), 0) FROM pembayaran_moduls WHERE penjualan_modul_id = penjualan_moduls.id) >= ?', [$hargaPaket]);
+                    })->orWhere(function ($sq) {
+                        $sq->where('beli_paket', 0)
+                            ->whereRaw('(SELECT COALESCE(SUM(jumlah_bayar), 0) FROM pembayaran_moduls WHERE penjualan_modul_id = penjualan_moduls.id) >= total_tagihan_manual')
+                            ->where('total_tagihan_manual', '>', 0);
+                    });
+                });
+            } elseif ($filterStatus === 'hutang') {
+                $query->where(function ($q) use ($hargaPaket) {
+                    $q->where(function ($sq) use ($hargaPaket) {
+                        $sq->where('beli_paket', 1)
+                            ->whereRaw('(SELECT COALESCE(SUM(jumlah_bayar), 0) FROM pembayaran_moduls WHERE penjualan_modul_id = penjualan_moduls.id) < ?', [$hargaPaket]);
+                    })->orWhere(function ($sq) {
+                        $sq->where('beli_paket', 0)
+                            ->where(function ($ssq) {
+                                $ssq->whereRaw('(SELECT COALESCE(SUM(jumlah_bayar), 0) FROM pembayaran_moduls WHERE penjualan_modul_id = penjualan_moduls.id) < total_tagihan_manual')
+                                    ->orWhere('total_tagihan_manual', '<=', 0);
+                            });
+                    });
+                });
+            }
+        }
+
+        if ($filterJalur) {
+            if ($filterJalur === 'belum_ada') {
+                $query->where(function ($q) {
+                    $q->whereNull('jalur_masuk')->orWhere('jalur_masuk', '');
+                });
+            } else {
+                $query->where('jalur_masuk', $filterJalur);
+            }
+        }
+
+        $allowedSortFields = ['nama_siswa', 'jalur_masuk', 'kelas'];
+        if (!in_array($sortBy, $allowedSortFields)) {
+            $sortBy = 'nama_siswa';
+        }
+        if (!in_array($sortOrder, ['asc', 'desc'])) {
+            $sortOrder = 'asc';
+        }
+
+        if ($sortBy === 'jalur_masuk') {
+            $query->orderBy('jalur_masuk', $sortOrder)->orderBy('nama_siswa', 'asc');
+        } elseif ($sortBy === 'kelas') {
+            $query->orderBy('kelas', $sortOrder)->orderBy('nama_siswa', 'asc');
+        } else {
+            $query->orderBy($sortBy, $sortOrder);
+        }
+
+        $moduls = $query->get();
+
+        $title = 'DAFTAR SISWA PENJUALAN MODUL';
+        $subtitle = 'Tahun Pelajaran: ' . $setting->tahun_pelajaran;
+
+        $pdf = Pdf::loadView('pdf.modul-students', compact('setting', 'jenisList', 'moduls', 'title', 'subtitle'));
+        
+        // F4 Landscape: 13 inches wide, 8.5 inches high
+        return $pdf->setPaper([0, 0, 612, 936], 'landscape')->download('Siswa_Modul_' . str_replace('/', '-', $setting->tahun_pelajaran) . '.pdf');
+    }
+
+    /**
+     * Export PDF Rekapitulasi Keuangan (F4 Portrait)
+     */
+    public function rekapKeuanganPdf(Request $request, $settingId)
+    {
+        $setting = SettingModulPelajaran::findOrFail($settingId);
+        $period = $request->input('period', 'today');
+
+        $query = PembayaranModul::whereHas('penjualan', function($q) use ($settingId) {
+            $q->where('setting_id', $settingId);
+        });
+
+        $startDate = null;
+        $endDate = null;
+        $periodLabel = '';
+
+        $today = \Carbon\Carbon::today();
+        if ($period === 'today') {
+            $startDate = $today;
+            $endDate = $today;
+            $periodLabel = 'Hari Ini (' . $today->format('d/m/Y') . ')';
+        } elseif ($period === 'this_week') {
+            $startDate = $today->copy()->startOfWeek();
+            $endDate = $today->copy()->endOfWeek();
+            $periodLabel = 'Minggu Ini (' . $startDate->format('d/m/Y') . ' - ' . $endDate->format('d/m/Y') . ')';
+        } elseif ($period === 'this_month') {
+            $startDate = $today->copy()->startOfMonth();
+            $endDate = $today->copy()->endOfMonth();
+            $periodLabel = 'Bulan Ini (' . $startDate->translatedFormat('F Y') . ')';
+        } elseif ($period === 'this_year') {
+            $startDate = $today->copy()->startOfYear();
+            $endDate = $today->copy()->endOfYear();
+            $periodLabel = 'Tahun Ini (' . $startDate->format('Y') . ')';
+        } elseif ($period === 'custom') {
+            $startDate = \Carbon\Carbon::parse($request->input('start_date'));
+            $endDate = \Carbon\Carbon::parse($request->input('end_date'));
+            $periodLabel = 'Kustom (' . $startDate->format('d/m/Y') . ' - ' . $endDate->format('d/m/Y') . ')';
+        }
+
+        if ($startDate && $endDate) {
+            $query->whereBetween('tanggal_bayar', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
+        }
+
+        $pembayarans = $query->with('penjualan')->orderBy('tanggal_bayar', 'asc')->get();
+
+        $title = 'LAPORAN REKAPITULASI KEUANGAN MODUL';
+        $subtitle = 'Tahun Pelajaran: ' . $setting->tahun_pelajaran . ' | Periode: ' . $periodLabel;
+
+        $pdf = Pdf::loadView('pdf.modul-rekap-keuangan', compact('setting', 'pembayarans', 'title', 'subtitle', 'periodLabel'));
+
+        // F4 Portrait: 8.5 inches wide, 13 inches high
+        return $pdf->setPaper([0, 0, 612, 936], 'portrait')->download('Rekap_Keuangan_Modul_' . str_replace('/', '-', $setting->tahun_pelajaran) . '_' . $period . '.pdf');
     }
 }

@@ -476,6 +476,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/seragam/setting/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'destroySetting'])->name('seragam.setting.destroy');
     Route::get('/seragam/{settingId}/detail', [\App\Http\Controllers\PenjualanSeragamController::class, 'detail'])->name('seragam.detail');
     Route::get('/seragam/{settingId}/export', [\App\Http\Controllers\PenjualanSeragamController::class, 'exportExcel'])->name('seragam.export');
+    Route::get('/seragam/{settingId}/export-pdf', [\App\Http\Controllers\PenjualanSeragamController::class, 'exportPdf'])->name('seragam.export_pdf');
+    Route::get('/seragam/{settingId}/rekap-keuangan-pdf', [\App\Http\Controllers\PenjualanSeragamController::class, 'rekapKeuanganPdf'])->name('seragam.rekap_keuangan_pdf');
     Route::post('/seragam/store', [\App\Http\Controllers\PenjualanSeragamController::class, 'store'])->name('seragam.store');
     Route::get('/seragam/template', [\App\Http\Controllers\PenjualanSeragamController::class, 'template'])->name('seragam.template');
     Route::post('/seragam/import', [\App\Http\Controllers\PenjualanSeragamController::class, 'import'])->name('seragam.import');
@@ -504,6 +506,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/modul/setting/{id}', [\App\Http\Controllers\PenjualanModulController::class, 'destroySetting'])->name('modul.setting.destroy');
     Route::get('/modul/{settingId}/detail', [\App\Http\Controllers\PenjualanModulController::class, 'detail'])->name('modul.detail');
     Route::get('/modul/{settingId}/export', [\App\Http\Controllers\PenjualanModulController::class, 'exportExcel'])->name('modul.export');
+    Route::get('/modul/{settingId}/export-pdf', [\App\Http\Controllers\PenjualanModulController::class, 'exportPdf'])->name('modul.export_pdf');
+    Route::get('/modul/{settingId}/rekap-keuangan-pdf', [\App\Http\Controllers\PenjualanModulController::class, 'rekapKeuanganPdf'])->name('modul.rekap_keuangan_pdf');
     Route::get('/modul/template', [\App\Http\Controllers\PenjualanModulController::class, 'template'])->name('modul.template');
     Route::post('/modul/store', [\App\Http\Controllers\PenjualanModulController::class, 'store'])->name('modul.store');
     Route::post('/modul/import', [\App\Http\Controllers\PenjualanModulController::class, 'import'])->name('modul.import');
