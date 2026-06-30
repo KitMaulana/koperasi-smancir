@@ -176,11 +176,47 @@ class PenjualanSeragamController extends Controller
             }
         }
 
-        $seragams = $query->orderBy('nama_siswa', 'asc')->paginate($perPage)->appends($request->query());
+        $filterJalur = $request->input('filter_jalur');
+        $sortBy = $request->input('sort_by', 'nama_siswa');
+        $sortOrder = $request->input('sort_order', 'asc');
+
+        if ($filterJalur) {
+            if ($filterJalur === 'belum_ada') {
+                $query->where(function ($q) {
+                    $q->whereNull('jalur_masuk')->orWhere('jalur_masuk', '');
+                });
+            } else {
+                $query->where('jalur_masuk', $filterJalur);
+            }
+        }
+
+        $allowedSortFields = ['nama_siswa', 'jalur_masuk', 'kelas'];
+        if (!in_array($sortBy, $allowedSortFields)) {
+            $sortBy = 'nama_siswa';
+        }
+        if (!in_array($sortOrder, ['asc', 'desc'])) {
+            $sortOrder = 'asc';
+        }
+
+        if ($sortBy === 'jalur_masuk') {
+            $query->orderBy('jalur_masuk', $sortOrder)->orderBy('nama_siswa', 'asc');
+        } elseif ($sortBy === 'kelas') {
+            $query->orderBy('kelas', $sortOrder)->orderBy('nama_siswa', 'asc');
+        } else {
+            $query->orderBy($sortBy, $sortOrder);
+        }
+
+        $seragams = $query->paginate($perPage)->appends($request->query());
 
         $kelasList = PenjualanSeragam::where('setting_id', $settingId)
             ->whereNotNull('kelas')->where('kelas', '!=', '')
-            ->distinct()->pluck('kelas');
+            ->distinct()->orderBy('kelas', 'asc')->pluck('kelas');
+
+        $jalurList = PenjualanSeragam::where('setting_id', $settingId)
+            ->whereNotNull('jalur_masuk')->where('jalur_masuk', '!=', '')
+            ->distinct()->orderBy('jalur_masuk', 'asc')->pluck('jalur_masuk');
+
+        $totalSiswa = PenjualanSeragam::where('setting_id', $settingId)->count();
 
         // Rekapitulasi
         $allPenjualanIds = PenjualanSeragam::where('setting_id', $settingId)->pluck('id');
@@ -216,7 +252,12 @@ class PenjualanSeragamController extends Controller
             'search',
             'filterKelas',
             'filterStatus',
+            'filterJalur',
+            'sortBy',
+            'sortOrder',
             'kelasList',
+            'jalurList',
+            'totalSiswa',
             'totalDanaMasuk',
             'totalTagihan',
             'totalHutang',
@@ -284,7 +325,7 @@ class PenjualanSeragamController extends Controller
         $value = $request->value;
 
         // Standard fields
-        $allowedFields = ['kelas', 'jenis_kelamin', 'beli_paket', 'total_tagihan_manual', 'nisn'];
+        $allowedFields = ['kelas', 'jenis_kelamin', 'beli_paket', 'total_tagihan_manual', 'nisn', 'nama_siswa', 'asal_smp', 'jalur_masuk'];
 
         if (in_array($field, $allowedFields)) {
             if ($field === 'beli_paket') {

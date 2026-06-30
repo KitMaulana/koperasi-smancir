@@ -46,7 +46,7 @@
     <div class="col-md-12">
         <form action="{{ route('modul.detail', $setting->id) }}" method="GET" class="card shadow-sm border-0 rounded-3 p-3 mb-0">
             <div class="row align-items-end g-2">
-                <div class="col-md-2 col-6">
+                <div class="col-md-1 col-6">
                     <label style="font-size: 11px; font-weight: bold;">Tampilkan</label>
                     <select name="per_page" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="10" {{ $perPage == 10 ? 'selected' : '' }}>10 data</option>
@@ -66,6 +66,16 @@
                     </select>
                 </div>
                 <div class="col-md-2 col-6">
+                    <label style="font-size: 11px; font-weight: bold;">Filter Jalur</label>
+                    <select name="filter_jalur" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">-- Semua --</option>
+                        <option value="belum_ada" {{ $filterJalur == 'belum_ada' ? 'selected' : '' }}>Belum Ada</option>
+                        @foreach($jalurList as $vj)
+                            <option value="{{ $vj }}" {{ $filterJalur == $vj ? 'selected' : '' }}>{{ $vj }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2 col-6">
                     <label style="font-size: 11px; font-weight: bold;">Status</label>
                     <select name="filter_status" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">-- Semua --</option>
@@ -73,39 +83,53 @@
                         <option value="hutang" {{ $filterStatus == 'hutang' ? 'selected' : '' }}>HUTANG</option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2 col-6">
+                    <label style="font-size: 11px; font-weight: bold;">Urutkan</label>
+                    <select name="sort_by" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="nama_siswa" {{ $sortBy == 'nama_siswa' ? 'selected' : '' }}>Nama Siswa</option>
+                        <option value="jalur_masuk" {{ $sortBy == 'jalur_masuk' ? 'selected' : '' }}>Jalur Masuk</option>
+                        <option value="kelas" {{ $sortBy == 'kelas' ? 'selected' : '' }}>Kelas</option>
+                    </select>
+                </div>
+                <div class="col-md-3 col-12">
                     <label style="font-size: 11px; font-weight: bold;">Cari Nama/SMP</label>
                     <div class="input-group input-group-sm">
                         <input type="text" name="search" class="form-control" placeholder="Cari..." value="{{ $search }}">
                         <button type="submit" class="btn btn-primary"><i class="fa fa-search"></i></button>
-                        @if($search || $filterKelas || $filterStatus)
+                        @if($search || $filterKelas || $filterStatus || $filterJalur || $sortBy !== 'nama_siswa')
                             <a href="{{ route('modul.detail', $setting->id) }}" class="btn btn-light border"><i class="fa fa-times"></i></a>
                         @endif
                     </div>
                 </div>
                 {{-- Rekap Cards --}}
-                <div class="col-md-5">
-                    <div class="row g-1">
-                        <div class="col-3">
-                            <div class="bg-success bg-opacity-10 text-success p-2 rounded text-center border border-success" style="font-size: 10px;">
+                <div class="col-md-12 mt-2">
+                    <div class="row g-2">
+                        <div class="col-md col-4">
+                            <div class="bg-info bg-opacity-10 text-info p-2 rounded text-center border border-info" style="font-size: 10px; height: 100%;">
+                                <div class="fw-bold" style="font-size: 13px;">{{ $totalSiswa }}</div>
+                                <div class="fw-bold">TOTAL SISWA</div>
+                            </div>
+                        </div>
+                        <div class="col-md col-4">
+                            <div class="bg-success bg-opacity-10 text-success p-2 rounded text-center border border-success" style="font-size: 10px; height: 100%;">
                                 <div class="fw-bold" style="font-size: 13px;">Rp {{ number_format($totalDanaMasuk, 0, ',', '.') }}</div>
                                 <div class="fw-bold">DANA MASUK</div>
                             </div>
                         </div>
-                        <div class="col-3">
-                            <div class="bg-danger bg-opacity-10 text-danger p-2 rounded text-center border border-danger" style="font-size: 10px;">
+                        <div class="col-md col-4">
+                            <div class="bg-danger bg-opacity-10 text-danger p-2 rounded text-center border border-danger" style="font-size: 10px; height: 100%;">
                                 <div class="fw-bold" style="font-size: 13px;">Rp {{ number_format($totalHutang, 0, ',', '.') }}</div>
                                 <div class="fw-bold">HUTANG</div>
                             </div>
                         </div>
-                        <div class="col-3">
-                            <div class="bg-primary bg-opacity-10 text-primary p-2 rounded text-center border border-primary" style="font-size: 10px;">
+                        <div class="col-md col-6">
+                            <div class="bg-primary bg-opacity-10 text-primary p-2 rounded text-center border border-primary" style="font-size: 10px; height: 100%;">
                                 <div class="fw-bold" style="font-size: 13px;">{{ $totalLunas }}</div>
                                 <div class="fw-bold">LUNAS</div>
                             </div>
                         </div>
-                        <div class="col-3">
-                            <div class="bg-warning bg-opacity-10 text-dark p-2 rounded text-center border border-warning" style="font-size: 10px;">
+                        <div class="col-md col-6">
+                            <div class="bg-warning bg-opacity-10 text-dark p-2 rounded text-center border border-warning" style="font-size: 10px; height: 100%;">
                                 <div class="fw-bold" style="font-size: 13px;">{{ $totalBelumLunas }}</div>
                                 <div class="fw-bold">BELUM</div>
                             </div>
@@ -117,7 +141,6 @@
     </div>
 </div>
 
-{{-- Auto-save notification --}}
 <div id="alert-container" class="position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 1055; display: none;">
     <div class="alert alert-success shadow-sm py-2 px-4 rounded-pill" role="alert" style="font-size: 13px; font-weight: bold;">
         <i class="fa-solid fa-check-circle me-1"></i> Tersimpan otomatis
@@ -159,7 +182,7 @@
                     <tr id="row-{{ $s->id }}" class="{{ $isLunas ? 'table-success' : '' }}">
                         <td class="text-center border-end fw-bold" style="font-size:11px;">{{ $moduls->firstItem() + $index }}</td>
                         <td class="border-end" style="font-size:12px;">
-                            <div class="fw-bold">{{ $s->nama_siswa }}</div>
+                            <input type="text" class="form-control form-control-sm inline-update fw-bold mb-1" data-id="{{ $s->id }}" data-field="nama_siswa" value="{{ $s->nama_siswa }}" placeholder="Nama Siswa" style="font-size: 12px; padding: 2px 4px;">
                             <input type="text" class="form-control form-control-sm inline-update mt-1" data-id="{{ $s->id }}" data-field="nisn" value="{{ $s->nisn }}" placeholder="NISN" style="font-size: 9px; padding: 1px 4px; max-width: 110px;">
                             <div class="mt-1">
                                 <form action="{{ route('modul.destroy', $s->id) }}" method="POST" onsubmit="return confirm('Hapus siswa ini?')">
@@ -169,8 +192,8 @@
                             </div>
                         </td>
                         <td class="border-end" style="font-size:11px;">
-                            <div class="text-muted text-truncate" title="{{ $s->asal_smp }}" style="max-width: 100px;">{{ $s->asal_smp ?: '-' }}</div>
-                            <div class="badge bg-secondary p-1 mt-1" style="font-size: 9px;">{{ $s->jalur_masuk ?: '-' }}</div>
+                            <input type="text" class="form-control form-control-sm inline-update mb-1" data-id="{{ $s->id }}" data-field="asal_smp" value="{{ $s->asal_smp }}" placeholder="Asal SMP" style="font-size: 10px; padding: 2px 4px;">
+                            <input type="text" class="form-control form-control-sm inline-update" data-id="{{ $s->id }}" data-field="jalur_masuk" value="{{ $s->jalur_masuk }}" placeholder="Jalur" style="font-size: 10px; padding: 2px 4px;">
                         </td>
                         <td class="border-end p-1">
                             <select class="form-select form-select-sm mb-1 inline-update text-center" data-id="{{ $s->id }}" data-field="jenis_kelamin" style="font-size: 10px; padding: 2px 12px 2px 4px;">
