@@ -19,7 +19,27 @@ class SeragamWaSetting extends Model
         'template_konfirmasi_id',
         'template_penolakan',
         'template_penolakan_id',
+        'list_jalur',
     ];
+
+    protected $casts = [
+        'list_jalur' => 'array',
+    ];
+
+    /**
+     * Get array of jalur (pathway) choices for WA
+     */
+    public function getListJalur(): array
+    {
+        return $this->list_jalur ?? [
+            'Zonasi',
+            'Domisili Wilayah',
+            'Afirmasi',
+            'Perpindahan Tugas',
+            'Prestasi Akademik',
+            'Prestasi Non-Akademik'
+        ];
+    }
 
     /**
      * Get or create default settings

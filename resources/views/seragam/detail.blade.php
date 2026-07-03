@@ -33,6 +33,9 @@
             <button type="button" class="btn btn-outline-primary fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalImport" style="border-radius: 8px; font-size: 13px;">
                 <i class="fa-solid fa-file-import me-1"></i> Import Data
             </button>
+            <button type="button" class="btn btn-warning fw-bold px-3 text-white" data-bs-toggle="modal" data-bs-target="#modalPengaturanJalur" style="border-radius: 8px; font-size: 13px;">
+                <i class="fa-solid fa-gear me-1"></i> Pengaturan Jalur
+            </button>
             <button type="button" class="btn btn-primary fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalTambah" style="border-radius: 8px; font-size: 13px;">
                 <i class="fa-solid fa-plus me-1"></i> Tambah Siswa
             </button>
@@ -415,13 +418,9 @@
                         <label class="form-label" style="font-size:14px; font-weight:600;">Jalur Masuk</label>
                         <select name="jalur_masuk" class="form-select">
                             <option value="">- Pilih Jalur -</option>
-                            <option value="Zonasi">Zonasi</option>
-                            <option value="Domisili Wilayah">Domisili Wilayah</option>
-                            <option value="Prestasi">Prestasi</option>
-                            <option value="Afirmasi">Afirmasi</option>
-                            <option value="Perpindahan Tugas">Perpindahan Tugas</option>
-                            <option value="Tambahan">Tambahan</option>
-                            <option value="Jalur Lainnya">Jalur Lainnya</option>
+                            @foreach($listJalur as $jl)
+                                <option value="{{ $jl }}">{{ $jl }}</option>
+                            @endforeach
                         </select>
                     </div>
                     <div class="d-flex justify-content-end mt-4">
@@ -912,4 +911,68 @@ function toggleCustomDates(value) {
     cursor: pointer;
 }
 </style>
+{{-- Modal Pengaturan Jalur --}}
+<div class="modal fade" id="modalPengaturanJalur" tabindex="-1" aria-hidden="true" style="font-family: 'Nunito', sans-serif;">
+    <div class="modal-dialog">
+        <div class="modal-content" style="border-radius: 12px;">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark"><i class="fa-solid fa-gear me-2 text-warning"></i>Pengaturan Pilihan Jalur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" style="font-size: 13px;">Kelola pilihan jalur pendaftaran yang bisa dipilih ketika menambah data siswa baru untuk Tahun Pelajaran {{ $setting->tahun_pelajaran }}.</p>
+                
+                {{-- Form Tambah Jalur --}}
+                <form action="{{ route('seragam.jalur.update', $setting->id) }}" method="POST" class="mb-4">
+                    @csrf
+                    <input type="hidden" name="action" value="add">
+                    <label class="form-label fw-bold" style="font-size: 13px;">Tambah Jalur Baru</label>
+                    <div class="input-group">
+                        <input type="text" name="jalur" class="form-control" placeholder="Nama Jalur (contoh: Jalur Kemitraan)" required style="border-top-left-radius: 8px; border-bottom-left-radius: 8px;">
+                        <button type="submit" class="btn btn-warning text-white fw-bold" style="border-top-right-radius: 8px; border-bottom-right-radius: 8px;">
+                            <i class="fa-solid fa-plus me-1"></i> Tambah
+                        </button>
+                    </div>
+                </form>
+
+                {{-- Daftar Jalur --}}
+                <label class="form-label fw-bold" style="font-size: 13px;">Daftar Jalur Saat Ini</label>
+                <div class="table-responsive rounded border" style="max-height: 250px; overflow-y: auto;">
+                    <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Nama Jalur</th>
+                                <th class="text-center" width="80">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($listJalur as $jl)
+                                <tr>
+                                    <td class="fw-semibold text-dark">{{ $jl }}</td>
+                                    <td class="text-center">
+                                        <form action="{{ route('seragam.jalur.update', $setting->id) }}" method="POST" onsubmit="return confirm('Hapus jalur ini dari pilihan?')" class="d-inline">
+                                            @csrf
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="jalur" value="{{ $jl }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger border-0" style="padding: 2px 6px;">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="2" class="text-center text-muted py-3">Belum ada jalur yang dikonfigurasi.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top-0 pt-0">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" style="border-radius: 8px;">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection

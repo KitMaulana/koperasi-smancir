@@ -245,6 +245,8 @@ class PenjualanSeragamController extends Controller
             }
         }
 
+        $listJalur = $setting->getListJalur();
+
         return view('seragam.detail', compact(
             'setting',
             'jenisList',
@@ -263,8 +265,43 @@ class PenjualanSeragamController extends Controller
             'totalTagihan',
             'totalHutang',
             'totalLunas',
-            'totalBelumLunas'
+            'totalBelumLunas',
+            'listJalur'
         ));
+    }
+
+    /**
+     * Update pathway (jalur/jurusan) options for this setting.
+     */
+    public function updateJalur(Request $request, $settingId)
+    {
+        $setting = SettingPenjualanSeragam::findOrFail($settingId);
+        $request->validate([
+            'action' => 'required|in:add,delete',
+            'jalur' => 'required|string|max:100',
+        ]);
+
+        $currentJalur = $setting->getListJalur();
+        $targetJalur = trim($request->jalur);
+
+        if ($request->action === 'add') {
+            if ($targetJalur === '') {
+                return back()->with('error', 'Nama jalur tidak boleh kosong.');
+            }
+            if (!in_array($targetJalur, $currentJalur)) {
+                $currentJalur[] = $targetJalur;
+            }
+        } elseif ($request->action === 'delete') {
+            $currentJalur = array_values(array_filter($currentJalur, function($item) use ($targetJalur) {
+                return $item !== $targetJalur;
+            }));
+        }
+
+        $setting->update([
+            'list_jalur' => $currentJalur
+        ]);
+
+        return back()->with('success', 'Pengaturan pilihan jalur berhasil diperbarui.');
     }
 
     /**

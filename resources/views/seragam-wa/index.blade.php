@@ -108,7 +108,7 @@
             </li>
             <li class="nav-item ms-1" role="presentation">
                 <button class="nav-link fw-bold px-3 py-2 rounded-pill text-secondary" id="template-tab" data-bs-toggle="tab" data-bs-target="#template" type="button" role="tab">
-                    <i class="fa-solid fa-gears me-1"></i> 6. Edit Templat WA
+                    <i class="fa-solid fa-gears me-1"></i> 6. Templat & Pengaturan WA
                 </button>
             </li>
             <li class="nav-item ms-1" role="presentation">
@@ -140,12 +140,9 @@
                 <span class="small fw-bold text-secondary"><i class="fa-solid fa-filter me-1"></i> Filter Global Jalur:</span>
                 <select class="form-select form-select-sm w-auto border border-secondary border-opacity-25 shadow-sm bg-white rounded-pill fw-bold text-dark px-3" onchange="const activeTab = document.querySelector('#waTabs button.active').id.replace('-tab', ''); window.location.href = '{{ route('seragam.wa.index', ['setting_id' => $selectedSettingId, 'search' => $search, 'per_page' => $perPage]) }}&jalur=' + this.value + '&tab=' + activeTab">
                     <option value="semua" {{ $jalur == 'semua' ? 'selected' : '' }}>Semua Jalur</option>
-                    <option value="Zonasi" {{ $jalur == 'Zonasi' ? 'selected' : '' }}>Zonasi</option>
-                    <option value="Domisili Wilayah" {{ $jalur == 'Domisili Wilayah' ? 'selected' : '' }}>Domisili Wilayah</option>
-                    <option value="Afirmasi" {{ $jalur == 'Afirmasi' ? 'selected' : '' }}>Afirmasi</option>
-                    <option value="Perpindahan Tugas" {{ $jalur == 'Perpindahan Tugas' ? 'selected' : '' }}>Perpindahan Tugas Orang Tua</option>
-                    <option value="Prestasi Akademik" {{ $jalur == 'Prestasi Akademik' ? 'selected' : '' }}>Prestasi Akademik</option>
-                    <option value="Prestasi Non-Akademik" {{ $jalur == 'Prestasi Non-Akademik' ? 'selected' : '' }}>Prestasi Non-Akademik</option>
+                    @foreach($listJalur as $jl)
+                        <option value="{{ $jl }}" {{ $jalur == $jl ? 'selected' : '' }}>{{ $jl }}</option>
+                    @endforeach
                 </select>
             </div>
         </div>
@@ -942,6 +939,68 @@
                         </div>
                     </div>
                 </form>
+
+                <hr class="my-5">
+
+                <div class="d-flex align-items-center mb-4">
+                    <h5 class="fw-bold mb-0 text-secondary"><i class="fa-solid fa-sliders me-2"></i>Pengaturan Pilihan Jalur Pendaftaran (WA)</h5>
+                </div>
+
+                <div class="row g-4">
+                    <div class="col-md-5">
+                        <div class="card border border-light shadow-sm p-4 h-100" style="border-radius: 12px; background-color: #fff;">
+                            <h6 class="fw-bold text-dark mb-3"><i class="fa-solid fa-plus-circle text-primary me-2"></i>Tambah Jalur Pendaftaran Baru</h6>
+                            <form action="{{ route('seragam.wa.jalur.update') }}" method="POST">
+                                @csrf
+                                <input type="hidden" name="action" value="add">
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold text-secondary">Nama Jalur Pendaftaran</label>
+                                    <input type="text" name="jalur" class="form-control" placeholder="Contoh: Jalur Khusus Prestasi SMANCIR" required style="border-radius: 8px;">
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100 fw-bold" style="border-radius: 8px;">
+                                    <i class="fa-solid fa-plus me-1"></i> Tambah Jalur
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="col-md-7">
+                        <div class="card border border-light shadow-sm p-4 h-100" style="border-radius: 12px; background-color: #fff;">
+                            <h6 class="fw-bold text-dark mb-3"><i class="fa-solid fa-list text-primary me-2"></i>Daftar Pilihan Jalur Pendaftaran WA</h6>
+                            <div class="table-responsive rounded border" style="max-height: 250px; overflow-y: auto;">
+                                <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th>Nama Jalur</th>
+                                            <th class="text-center" width="100">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @forelse($listJalur as $jl)
+                                            <tr>
+                                                <td class="fw-semibold text-dark">{{ $jl }}</td>
+                                                <td class="text-center">
+                                                    <form action="{{ route('seragam.wa.jalur.update') }}" method="POST" onsubmit="return confirm('Hapus jalur pendaftaran ini?')" class="d-inline">
+                                                        @csrf
+                                                        <input type="hidden" name="action" value="delete">
+                                                        <input type="hidden" name="jalur" value="{{ $jl }}">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger border-0" style="padding: 2px 6px;">
+                                                            <i class="fa-solid fa-trash-can"></i> Hapus
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr>
+                                                <td colspan="2" class="text-center text-muted py-3">Belum ada jalur pendaftaran yang dikonfigurasi.</td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             {{-- TAB 7: LOG GAGAL KIRIM --}}
@@ -1095,12 +1154,9 @@
                     <div class="mb-3">
                         <label class="form-label fw-bold">Jalur Pendaftaran</label>
                         <select name="jalur_pendaftaran" class="form-select" required>
-                            <option value="Zonasi">Zonasi</option>
-                            <option value="Domisili Wilayah">Domisili Wilayah</option>
-                            <option value="Afirmasi">Afirmasi</option>
-                            <option value="Perpindahan Tugas">Perpindahan Tugas Orang Tua</option>
-                            <option value="Prestasi Akademik">Prestasi Akademik</option>
-                            <option value="Prestasi Non-Akademik">Prestasi Non-Akademik</option>
+                            @foreach($listJalur as $jl)
+                                <option value="{{ $jl }}">{{ $jl }}</option>
+                            @endforeach
                         </select>
                     </div>
                     <div class="mb-3">
@@ -1141,12 +1197,9 @@
                     <div class="mb-3">
                         <label class="form-label fw-bold">Jalur Pendaftaran</label>
                         <select name="jalur_pendaftaran" id="editJalur" class="form-select" required>
-                            <option value="Zonasi">Zonasi</option>
-                            <option value="Domisili Wilayah">Domisili Wilayah</option>
-                            <option value="Afirmasi">Afirmasi</option>
-                            <option value="Perpindahan Tugas">Perpindahan Tugas Orang Tua</option>
-                            <option value="Prestasi Akademik">Prestasi Akademik</option>
-                            <option value="Prestasi Non-Akademik">Prestasi Non-Akademik</option>
+                            @foreach($listJalur as $jl)
+                                <option value="{{ $jl }}">{{ $jl }}</option>
+                            @endforeach
                         </select>
                     </div>
                     <div class="mb-3">
