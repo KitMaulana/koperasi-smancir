@@ -433,10 +433,10 @@
                 @endif
                 <!-- UNIT PSAS -->
                 <li>
-                    <a href="#seragamSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('seragam*') || request()->is('seragam-wa*') ? '' : 'collapsed' }}">
+                    <a href="#seragamSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('seragam*') || request()->is('seragam-wa*') || request()->is('admin/import-kelas*') ? '' : 'collapsed' }}">
                         <i class="fa-solid fa-shirt"></i> UNIT PSAS
                     </a>
-                    <ul class="collapse list-unstyled {{ request()->is('seragam*') || request()->is('seragam-wa*') ? 'show' : '' }}" id="seragamSubmenu" style="padding-left: 20px;">
+                    <ul class="collapse list-unstyled {{ request()->is('seragam*') || request()->is('seragam-wa*') || request()->is('admin/import-kelas*') ? 'show' : '' }}" id="seragamSubmenu" style="padding-left: 20px;">
                         <li class="{{ (request()->is('seragam') || request()->is('seragam/*/detail')) && !request()->is('seragam/konfirmasi') ? 'active' : '' }}">
                             <a href="{{ route('seragam.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Data Penjualan</a>
                         </li>
@@ -448,6 +448,9 @@
                         </li>
                         <li class="{{ request()->is('seragam-infografis*') ? 'active' : '' }}">
                             <a href="{{ route('seragam.infografis.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Infografis Penjualan</a>
+                        </li>
+                        <li class="{{ request()->is('admin/import-kelas*') ? 'active' : '' }}">
+                            <a href="{{ route('import-kelas.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Import Kelas</a>
                         </li>
                     </ul>
                 </li>

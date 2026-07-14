@@ -491,6 +491,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/seragam/histori/{id}', [\App\Http\Controllers\PenjualanSeragamController::class, 'getHistoriPembayaran'])->name('seragam.histori');
     Route::delete('/seragam/{id}', [App\Http\Controllers\PenjualanSeragamController::class, 'destroy'])->name('seragam.destroy');
 
+    // Import Kelas Massal
+    Route::get('/admin/import-kelas', [\App\Http\Controllers\ImportKelasController::class, 'index'])->name('import-kelas.index');
+    Route::get('/admin/import-kelas/template', [\App\Http\Controllers\ImportKelasController::class, 'template'])->name('import-kelas.template');
+    Route::post('/admin/import-kelas/preview', [\App\Http\Controllers\ImportKelasController::class, 'preview'])->name('import-kelas.preview');
+    Route::post('/admin/import-kelas/commit', [\App\Http\Controllers\ImportKelasController::class, 'commit'])->name('import-kelas.commit');
+
     // Pengaturan Web Seragam
     Route::get('/pengaturan-web-seragam', [\App\Http\Controllers\SettingWebSeragamController::class, 'index'])->name('setting-web-seragam.index');
     Route::post('/pengaturan-web-seragam', [\App\Http\Controllers\SettingWebSeragamController::class, 'update'])->name('setting-web-seragam.update');
