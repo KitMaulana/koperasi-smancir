@@ -551,6 +551,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/buku-besar', [\App\Http\Controllers\AccountingController::class, 'bukuBesar'])->name('accounting.buku_besar');
         Route::get('/buku-besar-pembantu', [\App\Http\Controllers\AccountingController::class, 'bukuBesarPembantu'])->name('accounting.buku_besar_pembantu');
         Route::get('/buku-besar-pembantu/cetak', [\App\Http\Controllers\AccountingController::class, 'bukuBesarPembantuPrint'])->name('accounting.buku_besar_pembantu.print');
+        Route::get('/buku-besar-pembantu/export-semua', [\App\Http\Controllers\AccountingController::class, 'bukuBesarPembantuExportAll'])->name('accounting.buku_besar_pembantu.export_all');
 
         Route::get('/neraca-lajur', [\App\Http\Controllers\AccountingController::class, 'neracaLajur'])->name('accounting.neraca_lajur');
         Route::get('/neraca-saldo', [\App\Http\Controllers\AccountingController::class, 'neracaSaldo'])->name('accounting.neraca_saldo');

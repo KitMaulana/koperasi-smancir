@@ -1282,6 +1282,268 @@ class AccountingController extends Controller
         ));
     }
 
+    /**
+     * Export Buku Besar Pembantu semua guru aktif ke ZIP berisi PDF per anggota.
+     */
+    public function bukuBesarPembantuExportAll(Request $request)
+    {
+        // Ambil semua guru aktif
+        $guruList = \App\Models\Anggota::where('jenis_anggota', 'guru')
+            ->where('status', 'aktif')
+            ->orderBy('nama_anggota', 'asc')
+            ->get();
+
+        if ($guruList->isEmpty()) {
+            return redirect()->route('accounting.buku_besar_pembantu')
+                ->with('error', 'Tidak ada anggota guru aktif.');
+        }
+
+        // Buat folder temporary di storage
+        $tempDir = storage_path('app/temp/buku-besar-pembantu-' . time());
+        if (!file_exists($tempDir)) {
+            mkdir($tempDir, 0755, true);
+        }
+
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+
+        // Periode label untuk nama file
+        $periodeLabel = '';
+        if ($startDate && $endDate) {
+            $periodeLabel = date('d-m-Y', strtotime($startDate)) . '_sd_' . date('d-m-Y', strtotime($endDate));
+        } elseif ($startDate) {
+            $periodeLabel = 'dari_' . date('d-m-Y', strtotime($startDate));
+        } elseif ($endDate) {
+            $periodeLabel = 'sd_' . date('d-m-Y', strtotime($endDate));
+        } else {
+            $periodeLabel = 'semua-periode';
+        }
+
+        $subtitle = '';
+        if ($startDate || $endDate) {
+            $subtitle = 'Periode: ' . ($startDate ? date('d/m/Y', strtotime($startDate)) : 'Awal') . ' s/d ' . ($endDate ? date('d/m/Y', strtotime($endDate)) : 'Sekarang');
+        }
+
+        $pdfFiles = [];
+
+        foreach ($guruList as $index => $guru) {
+            // 1. SIMPANAN POKOK
+            $simpananPokokArr = [];
+            $spQuery = \App\Models\Simpanan::where('anggota_id', $guru->id)
+                ->where('jenis_simpanan', 'pokok');
+            if ($startDate) {
+                $spQuery->whereDate('waktu_transaksi', '>=', $startDate);
+            }
+            if ($endDate) {
+                $spQuery->whereDate('waktu_transaksi', '<=', $endDate);
+            }
+            foreach ($spQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
+                $simpananPokokArr[] = [
+                    'tanggal' => $s->waktu_transaksi,
+                    'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Pokok' : 'Penarikan Simpanan Pokok',
+                    'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
+                    'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
+                    'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                ];
+            }
+            $entriesSimpananPokok = collect($simpananPokokArr);
+
+            // 2. SIMPANAN WAJIB
+            $simpananWajibArr = [];
+            $swQuery = \App\Models\Simpanan::where('anggota_id', $guru->id)
+                ->where('jenis_simpanan', 'wajib');
+            if ($startDate) {
+                $swQuery->whereDate('waktu_transaksi', '>=', $startDate);
+            }
+            if ($endDate) {
+                $swQuery->whereDate('waktu_transaksi', '<=', $endDate);
+            }
+            foreach ($swQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
+                $simpananWajibArr[] = [
+                    'tanggal' => $s->waktu_transaksi,
+                    'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Wajib' : 'Penarikan Simpanan Wajib',
+                    'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
+                    'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
+                    'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                ];
+            }
+            $entriesSimpananWajib = collect($simpananWajibArr);
+
+            // 3. SIMPANAN SUKARELA
+            $simpananSukarelaArr = [];
+            $ssQuery = \App\Models\Simpanan::where('anggota_id', $guru->id)
+                ->where('jenis_simpanan', 'sukarela');
+            if ($startDate) {
+                $ssQuery->whereDate('waktu_transaksi', '>=', $startDate);
+            }
+            if ($endDate) {
+                $ssQuery->whereDate('waktu_transaksi', '<=', $endDate);
+            }
+            foreach ($ssQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
+                $simpananSukarelaArr[] = [
+                    'tanggal' => $s->waktu_transaksi,
+                    'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Sukarela' : 'Penarikan Simpanan Sukarela',
+                    'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
+                    'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
+                    'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                ];
+            }
+            $entriesSimpananSukarela = collect($simpananSukarelaArr);
+
+            // 4. JASA PINJAMAN
+            $jasaArr = [];
+            $angsuranJasaQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($guru) {
+                $q->where('anggota_id', $guru->id);
+            })->with('pinjaman');
+            if ($startDate) {
+                $angsuranJasaQuery->whereDate('waktu_bayar', '>=', $startDate);
+            }
+            if ($endDate) {
+                $angsuranJasaQuery->whereDate('waktu_bayar', '<=', $endDate);
+            }
+            foreach ($angsuranJasaQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
+                if ($a->bunga_jasa > 0) {
+                    $jasaArr[] = [
+                        'tanggal' => $a->waktu_bayar,
+                        'keterangan' => 'Pembayaran Jasa Pinjaman',
+                        'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
+                        'debit' => $a->bunga_jasa,
+                        'credit' => 0,
+                    ];
+                }
+            }
+            $entriesJasa = collect($jasaArr);
+
+            // 5. ANGSURAN POKOK
+            $angsuranPokokArr = [];
+
+            $pinjamanQuery = \App\Models\Pinjaman::where('anggota_id', $guru->id);
+            if ($startDate) {
+                $pinjamanQuery->whereDate('tanggal_pinjam', '>=', $startDate);
+            }
+            if ($endDate) {
+                $pinjamanQuery->whereDate('tanggal_pinjam', '<=', $endDate);
+            }
+            foreach ($pinjamanQuery->orderBy('tanggal_pinjam', 'asc')->get() as $p) {
+                if ($p->isTopup() && $p->sisa_pokok_lama > 0) {
+                    $angsuranPokokArr[] = [
+                        'tanggal' => $p->tanggal_pinjam,
+                        'sort_id' => 99000 + $p->id,
+                        'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
+                        'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
+                        'debit' => $p->sisa_pokok_lama,
+                        'credit' => 0,
+                    ];
+                }
+
+                $angsuranPokokArr[] = [
+                    'tanggal' => $p->tanggal_pinjam,
+                    'sort_id' => 100000 + $p->id,
+                    'keterangan' => 'Pencairan Pinjaman (Rp ' . number_format($p->jumlah_pinjam, 0, ',', '.') . ')',
+                    'ref' => 'PJM-' . str_pad($p->id, 4, '0', STR_PAD_LEFT),
+                    'debit' => 0,
+                    'credit' => $p->jumlah_pinjam,
+                ];
+            }
+
+            $angsuranPokokQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($guru) {
+                $q->where('anggota_id', $guru->id);
+            })->with('pinjaman');
+            if ($startDate) {
+                $angsuranPokokQuery->whereDate('waktu_bayar', '>=', $startDate);
+            }
+            if ($endDate) {
+                $angsuranPokokQuery->whereDate('waktu_bayar', '<=', $endDate);
+            }
+            foreach ($angsuranPokokQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
+                if ($a->pokok_angsuran > 0) {
+                    $angsuranPokokArr[] = [
+                        'tanggal' => $a->waktu_bayar,
+                        'sort_id' => 200000 + $a->id,
+                        'keterangan' => 'Bayar Angsuran Pokok',
+                        'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
+                        'debit' => $a->pokok_angsuran,
+                        'credit' => 0,
+                    ];
+                }
+            }
+
+            usort($angsuranPokokArr, function ($a, $b) {
+                $cmp = strcmp($a['tanggal'], $b['tanggal']);
+                if ($cmp !== 0) return $cmp;
+                return ($a['sort_id'] ?? 0) - ($b['sort_id'] ?? 0);
+            });
+
+            $angsuranPokokArr = array_map(function ($item) {
+                unset($item['sort_id']);
+                return $item;
+            }, $angsuranPokokArr);
+
+            $entriesAngsuranPokok = collect($angsuranPokokArr);
+
+            // Hitung saldo
+            $saldoPokok = $entriesSimpananPokok->sum('debit') - $entriesSimpananPokok->sum('credit');
+            $saldoWajib = $entriesSimpananWajib->sum('debit') - $entriesSimpananWajib->sum('credit');
+            $saldoSukarela = $entriesSimpananSukarela->sum('debit') - $entriesSimpananSukarela->sum('credit');
+            $saldoJasa = $entriesJasa->sum('debit') - $entriesJasa->sum('credit');
+            $saldoAngsuran = $entriesAngsuranPokok->sum('debit') - $entriesAngsuranPokok->sum('credit');
+
+            // Generate PDF
+            $data = [
+                'title' => 'BUKU BESAR PEMBANTU',
+                'subtitle' => $subtitle ?: 'Seluruh Periode',
+                'selectedGuru' => $guru,
+                'entriesSimpananPokok' => $entriesSimpananPokok,
+                'entriesSimpananWajib' => $entriesSimpananWajib,
+                'entriesSimpananSukarela' => $entriesSimpananSukarela,
+                'entriesJasa' => $entriesJasa,
+                'entriesAngsuranPokok' => $entriesAngsuranPokok,
+                'saldoPokok' => $saldoPokok,
+                'saldoWajib' => $saldoWajib,
+                'saldoSukarela' => $saldoSukarela,
+                'saldoJasa' => $saldoJasa,
+                'saldoAngsuran' => $saldoAngsuran,
+            ];
+
+            $pdf = Pdf::loadView('pdf.buku-besar-pembantu', $data)->setPaper('a4', 'portrait');
+
+            // Simpan PDF ke file temporary
+            $safeNama = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $guru->nama_anggota);
+            $pdfFilename = str_pad($index + 1, 3, '0', STR_PAD_LEFT) . '_' . $guru->kode_anggota . '_' . $safeNama . '.pdf';
+            $pdfPath = $tempDir . DIRECTORY_SEPARATOR . $pdfFilename;
+            file_put_contents($pdfPath, $pdf->output());
+            $pdfFiles[] = $pdfPath;
+        }
+
+        // Buat file ZIP
+        $zipFilename = 'Buku_Besar_Pembantu_Semua_Guru_' . $periodeLabel . '.zip';
+        $zipPath = $tempDir . DIRECTORY_SEPARATOR . $zipFilename;
+
+        $zip = new \ZipArchive();
+        if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            // Cleanup temp files
+            array_map('unlink', $pdfFiles);
+            rmdir($tempDir);
+            return redirect()->route('accounting.buku_besar_pembantu')
+                ->with('error', 'Gagal membuat file ZIP.');
+        }
+
+        foreach ($pdfFiles as $file) {
+            $zip->addFile($file, basename($file));
+        }
+        $zip->close();
+
+        // Bersihkan file PDF temporary, sisakan ZIP
+        foreach ($pdfFiles as $file) {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
+
+        // Download ZIP dan hapus setelahnya
+        return response()->download($zipPath, $zipFilename)->deleteFileAfterSend(true);
+    }
+
     public function jurnalExport(Request $request)
     {
         $baseQuery = AccountingJournal::query();

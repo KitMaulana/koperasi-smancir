@@ -3,11 +3,63 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Buku Besar Pembantu</h4>
-    @if($selectedGuru)
-    <div>
+    <div class="d-flex gap-2">
+        <a href="#" data-bs-toggle="modal" data-bs-target="#modalExportSemua" class="btn btn-outline-danger fw-bold"><i class="fa-solid fa-file-zipper"></i> Export Semua Guru (ZIP)</a>
+        @if($selectedGuru)
         <a href="{{ route('accounting.buku_besar_pembantu.print', request()->query()) }}" target="_blank" class="btn btn-outline-secondary fw-bold"><i class="fa-solid fa-print"></i> Cetak</a>
+        @endif
     </div>
-    @endif
+</div>
+
+{{-- Modal Export Semua Guru --}}
+<div class="modal fade" id="modalExportSemua" tabindex="-1" aria-labelledby="modalExportSemuaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header" style="background: linear-gradient(135deg, #0A3D73 0%, #1565C0 100%);">
+                <h5 class="modal-title text-white fw-bold" id="modalExportSemuaLabel">
+                    <i class="fa-solid fa-file-zipper me-2"></i>Export Buku Besar Pembantu — Semua Guru
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formExportSemua" action="{{ route('accounting.buku_besar_pembantu.export_all') }}" method="GET">
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 mb-3" style="font-size: 12px;">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        Sistem akan menghasilkan <strong>1 file PDF per anggota guru</strong> (berisi 5 sub buku besar pembantu), kemudian mengumpulkannya dalam <strong>1 file ZIP</strong> untuk di-download.
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" style="font-size: 13px;">Periode Mulai</label>
+                            <input type="date" name="start_date" class="form-control" value="{{ request('start_date') }}">
+                            <small class="text-muted">Kosongkan untuk dari awal</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" style="font-size: 13px;">Periode Akhir</label>
+                            <input type="date" name="end_date" class="form-control" value="{{ request('end_date') }}">
+                            <small class="text-muted">Kosongkan untuk sampai sekarang</small>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 p-3 rounded-3 bg-light" style="font-size: 12px;">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="fa-solid fa-users text-primary"></i>
+                            <strong>Total Guru Aktif: {{ \App\Models\Anggota::where('jenis_anggota', 'guru')->where('status', 'aktif')->count() }} anggota</strong>
+                        </div>
+                        <div class="text-muted">
+                            <i class="fa-solid fa-clock me-1"></i> Proses mungkin memakan waktu beberapa saat tergantung jumlah anggota.
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-danger fw-bold" id="btnExportSubmit">
+                        <i class="fa-solid fa-download me-1"></i> Download ZIP
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <div class="card shadow-sm border-0 rounded-3 mb-4">
@@ -261,6 +313,22 @@
                         selectEl.closest('form').submit();
                     }
                 }
+            });
+        }
+
+        // Loading state untuk tombol export ZIP
+        const formExport = document.getElementById('formExportSemua');
+        const btnExport = document.getElementById('btnExportSubmit');
+        if (formExport && btnExport) {
+            formExport.addEventListener('submit', function() {
+                btnExport.disabled = true;
+                btnExport.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Memproses... Mohon tunggu';
+
+                // Re-enable setelah 60 detik (fallback jika download tidak trigger)
+                setTimeout(function() {
+                    btnExport.disabled = false;
+                    btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
+                }, 60000);
             });
         }
     });
