@@ -5,7 +5,7 @@
     <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Buku Besar Pembantu</h4>
     @if($selectedGuru)
     <div>
-        <a href="#" onclick="window.print()" class="btn btn-outline-secondary fw-bold"><i class="fa-solid fa-print"></i> Cetak</a>
+        <a href="{{ route('accounting.buku_besar_pembantu.print', request()->query()) }}" target="_blank" class="btn btn-outline-secondary fw-bold"><i class="fa-solid fa-print"></i> Cetak</a>
     </div>
     @endif
 </div>
