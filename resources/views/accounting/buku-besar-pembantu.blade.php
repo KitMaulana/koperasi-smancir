@@ -22,6 +22,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="formExportSemua" action="{{ route('accounting.buku_besar_pembantu.export_all') }}" method="GET">
+                <input type="hidden" name="download_token" id="downloadTokenInput">
                 <div class="modal-body">
                     <div class="alert alert-info py-2 mb-3" style="font-size: 12px;">
                         <i class="fa-solid fa-circle-info me-1"></i>
@@ -316,18 +317,48 @@
             });
         }
 
-        // Loading state untuk tombol export ZIP
+        // Loading state & detection download selesai untuk modal export ZIP
         const formExport = document.getElementById('formExportSemua');
         const btnExport = document.getElementById('btnExportSubmit');
+        const modalEl = document.getElementById('modalExportSemua');
+        const tokenInput = document.getElementById('downloadTokenInput');
+
         if (formExport && btnExport) {
             formExport.addEventListener('submit', function() {
+                const token = 'token_' + Date.now();
+                if (tokenInput) tokenInput.value = token;
+
                 btnExport.disabled = true;
                 btnExport.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Memproses... Mohon tunggu';
 
-                // Re-enable setelah 60 detik (fallback jika download tidak trigger)
+                // Cek cookie secara berkala
+                const checkInterval = setInterval(function() {
+                    if (document.cookie.indexOf('download_completed=' + token) !== -1) {
+                        clearInterval(checkInterval);
+                        // Hapus cookie
+                        document.cookie = 'download_completed=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+
+                        // Reset tombol
+                        btnExport.disabled = false;
+                        btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
+
+                        // Tutup modal secara otomatis
+                        if (modalEl && typeof bootstrap !== 'undefined') {
+                            const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+                            if (modalInstance) modalInstance.hide();
+                        }
+                    }
+                }, 500);
+
+                // Fallback reset & tutup modal setelah 60 detik
                 setTimeout(function() {
+                    clearInterval(checkInterval);
                     btnExport.disabled = false;
                     btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
+                    if (modalEl && typeof bootstrap !== 'undefined') {
+                        const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                        if (modalInstance) modalInstance.hide();
+                    }
                 }, 60000);
             });
         }

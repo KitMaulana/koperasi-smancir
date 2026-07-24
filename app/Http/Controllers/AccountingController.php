@@ -1541,7 +1541,11 @@ class AccountingController extends Controller
         }
 
         // Download ZIP dan hapus setelahnya
-        return response()->download($zipPath, $zipFilename)->deleteFileAfterSend(true);
+        $response = response()->download($zipPath, $zipFilename)->deleteFileAfterSend(true);
+        if ($request->filled('download_token')) {
+            $response->headers->setCookie(cookie('download_completed', $request->download_token, 1, '/', null, false, false));
+        }
+        return $response;
     }
 
     public function jurnalExport(Request $request)
