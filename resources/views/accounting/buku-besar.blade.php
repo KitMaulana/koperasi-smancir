@@ -3,12 +3,65 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Buku Besar Utama</h4>
-    @if($selectedAccount)
-    <div>
+    <div class="d-flex gap-2">
+        <a href="#" data-bs-toggle="modal" data-bs-target="#modalExportSemuaBukuBesar" class="btn btn-outline-danger fw-bold"><i class="fa-solid fa-file-zipper"></i> Export Semua Akun (ZIP)</a>
+        @if($selectedAccount)
         <a href="{{ route('accounting.buku_besar.export', ['format' => 'pdf', 'account_id' => request('account_id'), 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" class="btn btn-outline-danger fw-bold"><i class="fa-solid fa-file-pdf"></i> PDF</a>
-        <a href="{{ route('accounting.buku_besar.export', ['format' => 'excel', 'account_id' => request('account_id'), 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" class="btn btn-outline-success fw-bold ms-2"><i class="fa-solid fa-file-excel"></i> Excel</a>
+        <a href="{{ route('accounting.buku_besar.export', ['format' => 'excel', 'account_id' => request('account_id'), 'start_date' => request('start_date'), 'end_date' => request('end_date')]) }}" class="btn btn-outline-success fw-bold"><i class="fa-solid fa-file-excel"></i> Excel</a>
+        @endif
     </div>
-    @endif
+</div>
+
+{{-- Modal Export Semua Akun Buku Besar --}}
+<div class="modal fade" id="modalExportSemuaBukuBesar" tabindex="-1" aria-labelledby="modalExportSemuaBukuBesarLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header" style="background: linear-gradient(135deg, #0A3D73 0%, #1565C0 100%);">
+                <h5 class="modal-title text-white fw-bold" id="modalExportSemuaBukuBesarLabel">
+                    <i class="fa-solid fa-file-zipper me-2"></i>Export Buku Besar Utama — Semua Akun
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formExportSemuaBukuBesar" action="{{ route('accounting.buku_besar.export_all') }}" method="GET">
+                <input type="hidden" name="download_token" id="downloadTokenInputBukuBesar">
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 mb-3" style="font-size: 12px;">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        Sistem akan menghasilkan <strong>1 file PDF per akun akuntansi</strong>, kemudian mengumpulkannya dalam <strong>1 file ZIP</strong> untuk di-download.
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" style="font-size: 13px;">Periode Mulai</label>
+                            <input type="date" name="start_date" class="form-control" value="{{ request('start_date') }}">
+                            <small class="text-muted">Kosongkan untuk dari awal</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" style="font-size: 13px;">Periode Akhir</label>
+                            <input type="date" name="end_date" class="form-control" value="{{ request('end_date') }}">
+                            <small class="text-muted">Kosongkan untuk sampai sekarang</small>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 p-3 rounded-3 bg-light" style="font-size: 12px;">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="fa-solid fa-list-check text-primary"></i>
+                            <strong>Total Akun: {{ \App\Models\AccountingAccount::count() }} akun</strong>
+                        </div>
+                        <div class="text-muted">
+                            <i class="fa-solid fa-clock me-1"></i> Proses mungkin memakan waktu beberapa saat tergantung jumlah akun dan transaksi.
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-danger fw-bold" id="btnExportSubmitBukuBesar">
+                        <i class="fa-solid fa-download me-1"></i> Download ZIP
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <div class="card shadow-sm border-0 rounded-3 mb-4">
@@ -135,3 +188,50 @@
 </div>
 @endif
 @endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const formExport = document.getElementById('formExportSemuaBukuBesar');
+        const btnExport = document.getElementById('btnExportSubmitBukuBesar');
+        const modalEl = document.getElementById('modalExportSemuaBukuBesar');
+        const tokenInput = document.getElementById('downloadTokenInputBukuBesar');
+
+        if (formExport && btnExport) {
+            formExport.addEventListener('submit', function() {
+                const token = 'token_bb_' + Date.now();
+                if (tokenInput) tokenInput.value = token;
+
+                btnExport.disabled = true;
+                btnExport.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Memproses... Mohon tunggu';
+
+                const checkInterval = setInterval(function() {
+                    if (document.cookie.indexOf('download_completed=' + token) !== -1) {
+                        clearInterval(checkInterval);
+                        document.cookie = 'download_completed=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+
+                        btnExport.disabled = false;
+                        btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
+
+                        if (modalEl && typeof bootstrap !== 'undefined') {
+                            const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+                            if (modalInstance) modalInstance.hide();
+                        }
+                    }
+                }, 500);
+
+                setTimeout(function() {
+                    clearInterval(checkInterval);
+                    btnExport.disabled = false;
+                    btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
+                    if (modalEl && typeof bootstrap !== 'undefined') {
+                        const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                        if (modalInstance) modalInstance.hide();
+                    }
+                }, 60000);
+            });
+        }
+    });
+</script>
+@endpush
+

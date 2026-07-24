@@ -1,28 +1,55 @@
-@extends('pdf.layout', ['title' => 'BUKU BESAR', 'subtitle' => $selectedAccount ? $selectedAccount->code . ' - ' . $selectedAccount->name : 'Semua Akun'])
+@extends('pdf.layout')
 
 @section('content')
 @if($selectedAccount)
-<table>
+<table style="width: 100%; border: none; margin-bottom: 12px; font-size: 11px;">
+    <tr>
+        <td style="border: none; width: 100px; font-weight: bold; color: #555;">Kode Akun</td>
+        <td style="border: none;">: <strong>{{ $selectedAccount->code }}</strong></td>
+        <td style="border: none; width: 100px; font-weight: bold; color: #555;">Tipe Akun</td>
+        <td style="border: none;">: {{ ucfirst($selectedAccount->type) }}</td>
+    </tr>
+    <tr>
+        <td style="border: none; font-weight: bold; color: #555;">Nama Akun</td>
+        <td style="border: none;">: <strong>{{ $selectedAccount->name }}</strong></td>
+        <td style="border: none; font-weight: bold; color: #555;">Saldo Normal</td>
+        <td style="border: none;">: {{ ucfirst($selectedAccount->normal_balance) }}</td>
+    </tr>
+</table>
+
+<table style="width: 100%; border-collapse: collapse; font-size: 10px;">
     <thead>
         <tr>
-            <th width="15%">TANGGAL</th>
-            <th>KETERANGAN</th>
-            <th width="15%">DEBIT (Rp)</th>
-            <th width="15%">KREDIT (Rp)</th>
-            <th width="20%">SALDO AKHIR (Rp)</th>
+            <th width="12%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">TANGGAL</th>
+            <th width="35%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">KETERANGAN</th>
+            <th width="13%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">REF</th>
+            <th width="13%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">DEBIT (Rp)</th>
+            <th width="13%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">KREDIT (Rp)</th>
+            <th width="14%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">SALDO (Rp)</th>
         </tr>
     </thead>
     <tbody>
-        <tr class="bg-light">
-            <td class="text-center">-</td>
-            <td class="fw-bold">SALDO AWAL</td>
-            <td class="text-end">-</td>
-            <td class="text-end">-</td>
-            <td class="text-end fw-bold">{{ number_format($openingBalance, 0, ',', '.') }}</td>
+        @if($openingBalance > 0)
+        <tr style="background: #f9f9f9; font-weight: bold;">
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: center;">-</td>
+            <td style="border: 1px solid #ccc; padding: 4px;">SALDO AWAL</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: center;">-</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right;">-</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right;">-</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right;">{{ number_format($openingBalance, 0, ',', '.') }}</td>
         </tr>
-        @php $runningBalance = $openingBalance; @endphp
-        @foreach($details as $detail)
+        @endif
+
+        @php
+            $runningBalance = $openingBalance;
+            $totalDebit = 0;
+            $totalCredit = 0;
+        @endphp
+
+        @forelse($details as $detail)
             @php
+                $totalDebit += $detail->debit;
+                $totalCredit += $detail->credit;
                 if ($selectedAccount->normal_balance == 'debit') {
                     $runningBalance += ($detail->debit - $detail->credit);
                 } else {
@@ -30,16 +57,32 @@
                 }
             @endphp
             <tr>
-                <td class="text-center">{{ date('d-m-Y', strtotime($detail->transaction_date)) }}</td>
-                <td>{{ $detail->journal->description }}</td>
-                <td class="text-end text-success">{{ $detail->debit > 0 ? number_format($detail->debit, 0, ',', '.') : '-' }}</td>
-                <td class="text-end text-danger">{{ $detail->credit > 0 ? number_format($detail->credit, 0, ',', '.') : '-' }}</td>
-                <td class="text-end fw-bold">{{ number_format($runningBalance, 0, ',', '.') }}</td>
+                <td style="border: 1px solid #ccc; padding: 4px; text-align: center;">{{ date('d-m-Y', strtotime($detail->transaction_date)) }}</td>
+                <td style="border: 1px solid #ccc; padding: 4px;">{{ $detail->journal ? $detail->journal->description : '-' }}</td>
+                <td style="border: 1px solid #ccc; padding: 4px; text-align: center; color: #666;">{{ $detail->journal ? $detail->journal->reference_code : '-' }}</td>
+                <td style="border: 1px solid #ccc; padding: 4px; text-align: right; {{ $detail->debit > 0 ? 'color: #198754;' : '' }}">{{ $detail->debit > 0 ? number_format($detail->debit, 0, ',', '.') : '-' }}</td>
+                <td style="border: 1px solid #ccc; padding: 4px; text-align: right; {{ $detail->credit > 0 ? 'color: #dc3545;' : '' }}">{{ $detail->credit > 0 ? number_format($detail->credit, 0, ',', '.') : '-' }}</td>
+                <td style="border: 1px solid #ccc; padding: 4px; text-align: right; font-weight: bold; background: #f9f9f9;">{{ number_format($runningBalance, 0, ',', '.') }}</td>
             </tr>
-        @endforeach
+        @empty
+            @if($openingBalance == 0)
+            <tr>
+                <td colspan="6" style="border: 1px solid #ccc; padding: 10px; text-align: center; color: #888; font-style: italic;">Tidak ada mutasi transaksi pada akun ini.</td>
+            </tr>
+            @endif
+        @endforelse
+
+        @if(count($details) > 0)
+        <tr style="background: #e8e8e8; font-weight: bold;">
+            <td colspan="3" style="border: 1px solid #ccc; padding: 5px; text-align: right;">Total Mutasi</td>
+            <td style="border: 1px solid #ccc; padding: 5px; text-align: right; color: #198754;">{{ number_format($totalDebit, 0, ',', '.') }}</td>
+            <td style="border: 1px solid #ccc; padding: 5px; text-align: right; color: #dc3545;">{{ number_format($totalCredit, 0, ',', '.') }}</td>
+            <td style="border: 1px solid #ccc; padding: 5px; text-align: right;">{{ number_format($runningBalance, 0, ',', '.') }}</td>
+        </tr>
+        @endif
     </tbody>
 </table>
 @else
-    <p class="text-center">Silakan pilih akun untuk melihat buku besar.</p>
+    <p style="text-align: center; color: #888;">Silakan pilih akun untuk melihat buku besar.</p>
 @endif
 @endsection

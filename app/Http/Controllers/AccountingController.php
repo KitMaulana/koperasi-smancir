@@ -1628,6 +1628,109 @@ class AccountingController extends Controller
         return Pdf::loadView('pdf.buku-besar', $data)->setPaper('a4', 'portrait')->download($filename . '.pdf');
     }
 
+    /**
+     * Export Buku Besar Utama semua akun ke ZIP berisi PDF per akun.
+     */
+    public function bukuBesarExportAll(Request $request)
+    {
+        $accounts = AccountingAccount::orderBy('code', 'asc')->get();
+
+        if ($accounts->isEmpty()) {
+            return redirect()->route('accounting.buku_besar')
+                ->with('error', 'Tidak ada akun akuntansi.');
+        }
+
+        $tempDir = storage_path('app/temp/buku-besar-utama-' . time());
+        if (!file_exists($tempDir)) {
+            mkdir($tempDir, 0755, true);
+        }
+
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+
+        $periodeLabel = '';
+        if ($startDate && $endDate) {
+            $periodeLabel = date('d-m-Y', strtotime($startDate)) . '_sd_' . date('d-m-Y', strtotime($endDate));
+        } elseif ($startDate) {
+            $periodeLabel = 'dari_' . date('d-m-Y', strtotime($startDate));
+        } elseif ($endDate) {
+            $periodeLabel = 'sd_' . date('d-m-Y', strtotime($endDate));
+        } else {
+            $periodeLabel = 'semua-periode';
+        }
+
+        $subtitleDate = '';
+        if ($startDate || $endDate) {
+            $subtitleDate = 'Periode: ' . ($startDate ? date('d/m/Y', strtotime($startDate)) : 'Awal') . ' s/d ' . ($endDate ? date('d/m/Y', strtotime($endDate)) : 'Sekarang');
+        }
+
+        $pdfFiles = [];
+
+        foreach ($accounts as $index => $acc) {
+            $query = AccountingJournalDetail::with('journal')
+                ->where('accounting_account_id', $acc->id)
+                ->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
+                ->select('accounting_journal_details.*', 'accounting_journals.transaction_date')
+                ->orderBy('accounting_journals.transaction_date', 'asc')
+                ->orderBy('accounting_journal_details.id', 'asc');
+
+            if ($startDate) {
+                $query->whereDate('accounting_journals.transaction_date', '>=', $startDate);
+            }
+            if ($endDate) {
+                $query->whereDate('accounting_journals.transaction_date', '<=', $endDate);
+            }
+
+            $details = $query->get();
+            $openingBalance = 0;
+
+            $data = [
+                'title' => 'BUKU BESAR UTAMA',
+                'subtitle' => $acc->code . ' - ' . $acc->name . ($subtitleDate ? ' (' . $subtitleDate . ')' : ''),
+                'selectedAccount' => $acc,
+                'details' => $details,
+                'openingBalance' => $openingBalance,
+            ];
+
+            $pdf = Pdf::loadView('pdf.buku-besar', $data)->setPaper('a4', 'portrait');
+
+            $safeCode = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $acc->code);
+            $safeName = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $acc->name);
+            $pdfFilename = str_pad($index + 1, 3, '0', STR_PAD_LEFT) . '_' . $safeCode . '_' . $safeName . '.pdf';
+            $pdfPath = $tempDir . DIRECTORY_SEPARATOR . $pdfFilename;
+            file_put_contents($pdfPath, $pdf->output());
+            $pdfFiles[] = $pdfPath;
+        }
+
+        $zipFilename = 'Buku_Besar_Utama_Semua_Akun_' . $periodeLabel . '.zip';
+        $zipPath = $tempDir . DIRECTORY_SEPARATOR . $zipFilename;
+
+        $zip = new \ZipArchive();
+        if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            array_map('unlink', $pdfFiles);
+            rmdir($tempDir);
+            return redirect()->route('accounting.buku_besar')
+                ->with('error', 'Gagal membuat file ZIP.');
+        }
+
+        foreach ($pdfFiles as $file) {
+            $zip->addFile($file, basename($file));
+        }
+        $zip->close();
+
+        foreach ($pdfFiles as $file) {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
+
+        $response = response()->download($zipPath, $zipFilename)->deleteFileAfterSend(true);
+        if ($request->filled('download_token')) {
+            $response->headers->setCookie(cookie('download_completed', $request->download_token, 1, '/', null, false, false));
+        }
+        return $response;
+    }
+
     public function neracaExport(Request $request)
     {
         list($years, $selectedYear) = $this->getYearFilter($request);

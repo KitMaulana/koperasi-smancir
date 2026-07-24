@@ -582,6 +582,7 @@ Route::middleware('auth')->group(function () {
         // Exports
         Route::get('/jurnal/export', [\App\Http\Controllers\AccountingController::class, 'jurnalExport'])->name('accounting.jurnal.export');
         Route::get('/buku-besar/export', [\App\Http\Controllers\AccountingController::class, 'bukuBesarExport'])->name('accounting.buku_besar.export');
+        Route::get('/buku-besar/export-semua', [\App\Http\Controllers\AccountingController::class, 'bukuBesarExportAll'])->name('accounting.buku_besar.export_all');
         Route::get('/neraca/export', [\App\Http\Controllers\AccountingController::class, 'neracaExport'])->name('accounting.neraca.export');
         Route::get('/shu/export', [\App\Http\Controllers\AccountingController::class, 'shuExport'])->name('accounting.shu.export');
         Route::get('/ekuitas/export', [\App\Http\Controllers\AccountingController::class, 'ekuitasExport'])->name('accounting.ekuitas.export');
