@@ -28,16 +28,16 @@ class BukuKasSeragamController extends Controller
         $year = $tahunFilter ?: date('Y');
 
         // Calculate Saldo Awal
-        $querySaldoAwal = BukuKasSeragam::query();
-        if ($tahunFilter) {
-            $querySaldoAwal->where('tahun_anggaran', $tahunFilter);
-        }
-
+        $saldoAwal = 0;
         if ($month > 0) {
+            $querySaldoAwal = BukuKasSeragam::query();
+            if ($tahunFilter) {
+                $querySaldoAwal->where('tahun_anggaran', $tahunFilter);
+            }
             $startDate = \Carbon\Carbon::createFromDate($year, $month, 1)->startOfMonth();
             $querySaldoAwal->where('tanggal', '<', $startDate);
+            $saldoAwal = $querySaldoAwal->sum('debit') - $querySaldoAwal->sum('kredit');
         }
-        $saldoAwal = $querySaldoAwal->sum('debit') - $querySaldoAwal->sum('kredit');
 
         $query = BukuKasSeragam::query();
         if ($tahunFilter) {
@@ -67,15 +67,16 @@ class BukuKasSeragamController extends Controller
         $month = $request->input('month', 0);
         $year = $tahunFilter ?: date('Y');
 
-        $querySaldoAwal = BukuKasSeragam::query();
-        if ($tahunFilter) {
-            $querySaldoAwal->where('tahun_anggaran', $tahunFilter);
-        }
+        $saldoAwal = 0;
         if ($month > 0) {
+            $querySaldoAwal = BukuKasSeragam::query();
+            if ($tahunFilter) {
+                $querySaldoAwal->where('tahun_anggaran', $tahunFilter);
+            }
             $startDate = \Carbon\Carbon::createFromDate($year, $month, 1)->startOfMonth();
             $querySaldoAwal->where('tanggal', '<', $startDate);
+            $saldoAwal = $querySaldoAwal->sum('debit') - $querySaldoAwal->sum('kredit');
         }
-        $saldoAwal = $querySaldoAwal->sum('debit') - $querySaldoAwal->sum('kredit');
 
         $query = BukuKasSeragam::query();
         if ($tahunFilter) {
