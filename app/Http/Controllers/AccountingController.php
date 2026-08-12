@@ -361,12 +361,41 @@ class AccountingController extends Controller
     {
         list($availableYears, $selectedYear) = $this->getYearFilter($request);
         $selectedMonth = $this->getMonthFilter($request);
-        $maxDate = $selectedMonth ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() : ($selectedYear . '-12-31');
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+
+        $data = $this->getNeracaSaldoData($startDate, $endDate, $selectedYear, $selectedMonth);
+        $data['availableYears'] = $availableYears;
+
+        return view('accounting.neraca-saldo', $data);
+    }
+
+    private function getNeracaSaldoData($startDate = null, $endDate = null, $selectedYear = null, $selectedMonth = null)
+    {
+        if ($startDate && $endDate && $startDate > $endDate) {
+            $temp = $startDate;
+            $startDate = $endDate;
+            $endDate = $temp;
+        }
 
         $accounts = AccountingAccount::with([
-            'journalDetails' => function ($q) use ($maxDate) {
+            'journalDetails' => function ($q) use ($startDate, $endDate, $selectedYear, $selectedMonth) {
                 $q->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id');
-                $q->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
+                $q->where('accounting_journals.source_model', '!=', 'Closing');
+
+                if ($startDate || $endDate) {
+                    if ($startDate) {
+                        $q->whereDate('accounting_journals.transaction_date', '>=', $startDate);
+                    }
+                    if ($endDate) {
+                        $q->whereDate('accounting_journals.transaction_date', '<=', $endDate);
+                    }
+                } else {
+                    $maxDate = $selectedMonth 
+                        ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() 
+                        : ($selectedYear . '-12-31');
+                    $q->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
+                }
             }
         ])->orderBy('code', 'asc')->get();
 
@@ -407,7 +436,48 @@ class AccountingController extends Controller
             }
         }
 
-        return view('accounting.neraca-saldo', compact('accountBalances', 'totalDebit', 'totalKredit', 'availableYears', 'selectedYear', 'selectedMonth'));
+        $monthNames = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+            7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
+        ];
+
+        if ($startDate || $endDate) {
+            if ($startDate && $endDate) {
+                if ($startDate == $endDate) {
+                    $periodLabel = date('d', strtotime($startDate)) . ' ' . $monthNames[(int)date('m', strtotime($startDate))] . ' ' . date('Y', strtotime($startDate));
+                } else {
+                    $periodLabel = date('d', strtotime($startDate)) . ' ' . $monthNames[(int)date('m', strtotime($startDate))] . ' ' . date('Y', strtotime($startDate)) 
+                        . ' s/d ' . date('d', strtotime($endDate)) . ' ' . $monthNames[(int)date('m', strtotime($endDate))] . ' ' . date('Y', strtotime($endDate));
+                }
+                $periodStr = $startDate . '_sd_' . $endDate;
+            } elseif ($startDate) {
+                $periodLabel = 'Mulai ' . date('d', strtotime($startDate)) . ' ' . $monthNames[(int)date('m', strtotime($startDate))] . ' ' . date('Y', strtotime($startDate));
+                $periodStr = 'mulai_' . $startDate;
+            } else {
+                $periodLabel = 'Sampai ' . date('d', strtotime($endDate)) . ' ' . $monthNames[(int)date('m', strtotime($endDate))] . ' ' . date('Y', strtotime($endDate));
+                $periodStr = 'sampai_' . $endDate;
+            }
+        } else {
+            if ($selectedMonth && isset($monthNames[$selectedMonth])) {
+                $periodLabel = 'Bulan ' . $monthNames[$selectedMonth] . ' ' . $selectedYear;
+                $periodStr = $selectedYear . '-' . str_pad($selectedMonth, 2, '0', STR_PAD_LEFT);
+            } else {
+                $periodLabel = 'Tahun ' . $selectedYear;
+                $periodStr = (string)$selectedYear;
+            }
+        }
+
+        return [
+            'accountBalances' => $accountBalances,
+            'totalDebit' => $totalDebit,
+            'totalKredit' => $totalKredit,
+            'periodLabel' => $periodLabel,
+            'periodStr' => $periodStr,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'selectedYear' => $selectedYear,
+            'selectedMonth' => $selectedMonth
+        ];
     }
 
     public function shu(Request $request)
@@ -1803,54 +1873,16 @@ class AccountingController extends Controller
     {
         list($availableYears, $selectedYear) = $this->getYearFilter($request);
         $selectedMonth = $this->getMonthFilter($request);
-        $maxDate = $selectedMonth ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() : ($selectedYear . '-12-31');
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
 
-        $accounts = AccountingAccount::orderBy('code', 'asc')->get();
-        $accountBalances = [];
-        $totalDebit = 0;
-        $totalKredit = 0;
-
-        foreach ($accounts as $acc) {
-            $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($maxDate) {
-                    $q->whereDate('transaction_date', '<=', $maxDate)->where('source_model', '!=', 'Closing');
-                })->sum('debit');
-
-            $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($maxDate) {
-                    $q->whereDate('transaction_date', '<=', $maxDate)->where('source_model', '!=', 'Closing');
-                })->sum('credit');
-
-            $saldoDebit = 0;
-            $saldoKredit = 0;
-            if ($acc->normal_balance == 'debit') {
-                $saldo = $sumDebit - $sumKredit;
-                if ($saldo > 0)
-                    $saldoDebit = $saldo;
-                else if ($saldo < 0)
-                    $saldoKredit = abs($saldo);
-            } else {
-                $saldo = $sumKredit - $sumDebit;
-                if ($saldo > 0)
-                    $saldoKredit = $saldo;
-                else if ($saldo < 0)
-                    $saldoDebit = abs($saldo);
-            }
-
-            if ($saldoDebit > 0 || $saldoKredit > 0) {
-                $accountBalances[] = ['code' => $acc->code, 'name' => $acc->name, 'saldo_debit' => $saldoDebit, 'saldo_kredit' => $saldoKredit];
-                $totalDebit += $saldoDebit;
-                $totalKredit += $saldoKredit;
-            }
-        }
-
-        $data = compact('accountBalances', 'totalDebit', 'totalKredit', 'selectedYear', 'selectedMonth');
-        $periodStr = $selectedMonth ? $selectedYear . '-' . str_pad($selectedMonth, 2, '0', STR_PAD_LEFT) : $selectedYear;
+        $data = $this->getNeracaSaldoData($startDate, $endDate, $selectedYear, $selectedMonth);
+        $data['subtitle'] = 'Periode ' . $data['periodLabel'];
 
         if ($request->get('format') == 'excel') {
-            return Excel::download(new ReportExport('pdf.neraca-saldo', $data, 'Neraca Saldo'), 'neraca-saldo-' . $periodStr . '.xlsx');
+            return Excel::download(new ReportExport('pdf.neraca-saldo', $data, 'Neraca Saldo'), 'neraca-saldo-' . $data['periodStr'] . '.xlsx');
         }
-        return Pdf::loadView('pdf.neraca-saldo', $data)->download('neraca-saldo-' . $periodStr . '.pdf');
+        return Pdf::loadView('pdf.neraca-saldo', $data)->download('neraca-saldo-' . $data['periodStr'] . '.pdf');
     }
 
     public function neracaLajurExport(Request $request)
