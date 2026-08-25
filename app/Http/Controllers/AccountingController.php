@@ -966,6 +966,318 @@ class AccountingController extends Controller
         return back()->with('success', 'Saldo Awal berhasil diperbarui.');
     }
 
+    /**
+     * Helper untuk mengambil data Buku Besar Pembantu (5 sub-buku) untuk 1 anggota.
+     */
+    private function getBukuBesarPembantuData($selectedGuru, $startDate = null, $endDate = null)
+    {
+        // 1. SIMPANAN POKOK
+        $simpananPokokArr = [];
+        if ($startDate) {
+            $masukAwal = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+                ->where('jenis_simpanan', 'pokok')
+                ->where('jenis_transaksi', 'masuk')
+                ->whereDate('waktu_transaksi', '<', $startDate)
+                ->sum('jumlah');
+            $keluarAwal = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+                ->where('jenis_simpanan', 'pokok')
+                ->where('jenis_transaksi', 'keluar')
+                ->whereDate('waktu_transaksi', '<', $startDate)
+                ->sum('jumlah');
+            $saldoAwal = $masukAwal - $keluarAwal;
+            if ($saldoAwal > 0) {
+                $simpananPokokArr[] = [
+                    'tanggal' => $startDate,
+                    'keterangan' => 'Saldo Awal Simpanan Pokok',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => $saldoAwal,
+                    'credit' => 0,
+                ];
+            } elseif ($saldoAwal < 0) {
+                $simpananPokokArr[] = [
+                    'tanggal' => $startDate,
+                    'keterangan' => 'Saldo Awal Simpanan Pokok',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => 0,
+                    'credit' => abs($saldoAwal),
+                ];
+            }
+        }
+        $spQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+            ->where('jenis_simpanan', 'pokok');
+        if ($startDate) {
+            $spQuery->whereDate('waktu_transaksi', '>=', $startDate);
+        }
+        if ($endDate) {
+            $spQuery->whereDate('waktu_transaksi', '<=', $endDate);
+        }
+        foreach ($spQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
+            $simpananPokokArr[] = [
+                'tanggal' => $s->waktu_transaksi,
+                'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Pokok' : 'Penarikan Simpanan Pokok',
+                'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
+                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
+                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+            ];
+        }
+        $entriesSimpananPokok = collect($simpananPokokArr);
+
+        // 2. SIMPANAN WAJIB
+        $simpananWajibArr = [];
+        if ($startDate) {
+            $masukAwal = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+                ->where('jenis_simpanan', 'wajib')
+                ->where('jenis_transaksi', 'masuk')
+                ->whereDate('waktu_transaksi', '<', $startDate)
+                ->sum('jumlah');
+            $keluarAwal = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+                ->where('jenis_simpanan', 'wajib')
+                ->where('jenis_transaksi', 'keluar')
+                ->whereDate('waktu_transaksi', '<', $startDate)
+                ->sum('jumlah');
+            $saldoAwal = $masukAwal - $keluarAwal;
+            if ($saldoAwal > 0) {
+                $simpananWajibArr[] = [
+                    'tanggal' => $startDate,
+                    'keterangan' => 'Saldo Awal Simpanan Wajib',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => $saldoAwal,
+                    'credit' => 0,
+                ];
+            } elseif ($saldoAwal < 0) {
+                $simpananWajibArr[] = [
+                    'tanggal' => $startDate,
+                    'keterangan' => 'Saldo Awal Simpanan Wajib',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => 0,
+                    'credit' => abs($saldoAwal),
+                ];
+            }
+        }
+        $swQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+            ->where('jenis_simpanan', 'wajib');
+        if ($startDate) {
+            $swQuery->whereDate('waktu_transaksi', '>=', $startDate);
+        }
+        if ($endDate) {
+            $swQuery->whereDate('waktu_transaksi', '<=', $endDate);
+        }
+        foreach ($swQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
+            $simpananWajibArr[] = [
+                'tanggal' => $s->waktu_transaksi,
+                'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Wajib' : 'Penarikan Simpanan Wajib',
+                'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
+                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
+                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+            ];
+        }
+        $entriesSimpananWajib = collect($simpananWajibArr);
+
+        // 3. SIMPANAN SUKARELA
+        $simpananSukarelaArr = [];
+        if ($startDate) {
+            $masukAwal = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+                ->where('jenis_simpanan', 'sukarela')
+                ->where('jenis_transaksi', 'masuk')
+                ->whereDate('waktu_transaksi', '<', $startDate)
+                ->sum('jumlah');
+            $keluarAwal = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+                ->where('jenis_simpanan', 'sukarela')
+                ->where('jenis_transaksi', 'keluar')
+                ->whereDate('waktu_transaksi', '<', $startDate)
+                ->sum('jumlah');
+            $saldoAwal = $masukAwal - $keluarAwal;
+            if ($saldoAwal > 0) {
+                $simpananSukarelaArr[] = [
+                    'tanggal' => $startDate,
+                    'keterangan' => 'Saldo Awal Simpanan Sukarela',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => $saldoAwal,
+                    'credit' => 0,
+                ];
+            } elseif ($saldoAwal < 0) {
+                $simpananSukarelaArr[] = [
+                    'tanggal' => $startDate,
+                    'keterangan' => 'Saldo Awal Simpanan Sukarela',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => 0,
+                    'credit' => abs($saldoAwal),
+                ];
+            }
+        }
+        $ssQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
+            ->where('jenis_simpanan', 'sukarela');
+        if ($startDate) {
+            $ssQuery->whereDate('waktu_transaksi', '>=', $startDate);
+        }
+        if ($endDate) {
+            $ssQuery->whereDate('waktu_transaksi', '<=', $endDate);
+        }
+        foreach ($ssQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
+            $simpananSukarelaArr[] = [
+                'tanggal' => $s->waktu_transaksi,
+                'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Sukarela' : 'Penarikan Simpanan Sukarela',
+                'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
+                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
+                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+            ];
+        }
+        $entriesSimpananSukarela = collect($simpananSukarelaArr);
+
+        // 4. JASA PINJAMAN (bunga/jasa dari angsuran)
+        $jasaArr = [];
+        $angsuranJasaQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
+            $q->where('anggota_id', $selectedGuru->id);
+        })->with('pinjaman');
+        if ($startDate) {
+            $angsuranJasaQuery->whereDate('waktu_bayar', '>=', $startDate);
+        }
+        if ($endDate) {
+            $angsuranJasaQuery->whereDate('waktu_bayar', '<=', $endDate);
+        }
+        foreach ($angsuranJasaQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
+            if ($a->bunga_jasa > 0) {
+                $jasaArr[] = [
+                    'tanggal' => $a->waktu_bayar,
+                    'keterangan' => 'Pembayaran Jasa Pinjaman',
+                    'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
+                    'debit' => $a->bunga_jasa,
+                    'credit' => 0,
+                ];
+            }
+        }
+        $entriesJasa = collect($jasaArr);
+
+        // 5. ANGSURAN POKOK (pencairan pinjaman + pembayaran pokok)
+        $angsuranPokokArr = [];
+
+        // 5a. Saldo Awal Piutang Pinjaman Pokok jika ada start_date
+        if ($startDate) {
+            $totalPinjamLalu = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id)
+                ->whereDate('tanggal_pinjam', '<', $startDate)
+                ->sum('jumlah_pinjam');
+
+            $totalAngsurLalu = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
+                $q->where('anggota_id', $selectedGuru->id);
+            })->whereDate('waktu_bayar', '<', $startDate)->sum('pokok_angsuran');
+
+            $totalRolloverLalu = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id)
+                ->whereNotNull('parent_pinjaman_id')
+                ->whereDate('tanggal_pinjam', '<', $startDate)
+                ->sum('sisa_pokok_lama');
+
+            $saldoAwalPokok = $totalPinjamLalu - ($totalAngsurLalu + $totalRolloverLalu);
+
+            if ($saldoAwalPokok > 0) {
+                $angsuranPokokArr[] = [
+                    'tanggal' => $startDate,
+                    'sort_id' => 1,
+                    'keterangan' => 'Saldo Awal Piutang Pinjaman',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => $saldoAwalPokok,
+                    'credit' => 0,
+                ];
+            } elseif ($saldoAwalPokok < 0) {
+                $angsuranPokokArr[] = [
+                    'tanggal' => $startDate,
+                    'sort_id' => 1,
+                    'keterangan' => 'Saldo Awal Piutang Pinjaman',
+                    'ref' => 'SALDO-AWAL',
+                    'debit' => 0,
+                    'credit' => abs($saldoAwalPokok),
+                ];
+            }
+        }
+
+        // 5b. Pencairan Pinjaman → DEBIT (piutang anggota bertambah)
+        $pinjamanQuery = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id);
+        if ($startDate) {
+            $pinjamanQuery->whereDate('tanggal_pinjam', '>=', $startDate);
+        }
+        if ($endDate) {
+            $pinjamanQuery->whereDate('tanggal_pinjam', '<=', $endDate);
+        }
+        foreach ($pinjamanQuery->orderBy('tanggal_pinjam', 'asc')->get() as $p) {
+            if ($p->isTopup() && $p->sisa_pokok_lama > 0) {
+                $angsuranPokokArr[] = [
+                    'tanggal' => $p->tanggal_pinjam,
+                    'sort_id' => 99000 + $p->id,
+                    'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
+                    'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
+                    'debit' => 0,
+                    'credit' => $p->sisa_pokok_lama,
+                ];
+            }
+
+            $angsuranPokokArr[] = [
+                'tanggal' => $p->tanggal_pinjam,
+                'sort_id' => 100000 + $p->id,
+                'keterangan' => 'Pencairan Pinjaman (Rp ' . number_format($p->jumlah_pinjam, 0, ',', '.') . ')',
+                'ref' => 'PJM-' . str_pad($p->id, 4, '0', STR_PAD_LEFT),
+                'debit' => $p->jumlah_pinjam,
+                'credit' => 0,
+            ];
+        }
+
+        // 5c. Pembayaran Angsuran Pokok → KREDIT (piutang anggota berkurang)
+        $angsuranPokokQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
+            $q->where('anggota_id', $selectedGuru->id);
+        })->with('pinjaman');
+        if ($startDate) {
+            $angsuranPokokQuery->whereDate('waktu_bayar', '>=', $startDate);
+        }
+        if ($endDate) {
+            $angsuranPokokQuery->whereDate('waktu_bayar', '<=', $endDate);
+        }
+        foreach ($angsuranPokokQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
+            if ($a->pokok_angsuran > 0) {
+                $angsuranPokokArr[] = [
+                    'tanggal' => $a->waktu_bayar,
+                    'sort_id' => 200000 + $a->id,
+                    'keterangan' => 'Bayar Angsuran Pokok',
+                    'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
+                    'debit' => 0,
+                    'credit' => $a->pokok_angsuran,
+                ];
+            }
+        }
+
+        // Sort by date then by sort_id
+        usort($angsuranPokokArr, function ($a, $b) {
+            $cmp = strcmp($a['tanggal'], $b['tanggal']);
+            if ($cmp !== 0) return $cmp;
+            return ($a['sort_id'] ?? 0) - ($b['sort_id'] ?? 0);
+        });
+
+        // Remove sort_id before passing to view
+        $angsuranPokokArr = array_map(function ($item) {
+            unset($item['sort_id']);
+            return $item;
+        }, $angsuranPokokArr);
+
+        $entriesAngsuranPokok = collect($angsuranPokokArr);
+
+        // Hitung total saldo
+        $saldoPokok = $entriesSimpananPokok->sum('debit') - $entriesSimpananPokok->sum('credit');
+        $saldoWajib = $entriesSimpananWajib->sum('debit') - $entriesSimpananWajib->sum('credit');
+        $saldoSukarela = $entriesSimpananSukarela->sum('debit') - $entriesSimpananSukarela->sum('credit');
+        $saldoJasa = $entriesJasa->sum('debit') - $entriesJasa->sum('credit');
+        $saldoAngsuran = $entriesAngsuranPokok->sum('debit') - $entriesAngsuranPokok->sum('credit');
+
+        return [
+            'entriesSimpananPokok' => $entriesSimpananPokok,
+            'entriesSimpananWajib' => $entriesSimpananWajib,
+            'entriesSimpananSukarela' => $entriesSimpananSukarela,
+            'entriesJasa' => $entriesJasa,
+            'entriesAngsuranPokok' => $entriesAngsuranPokok,
+            'saldoPokok' => $saldoPokok,
+            'saldoWajib' => $saldoWajib,
+            'saldoSukarela' => $saldoSukarela,
+            'saldoJasa' => $saldoJasa,
+            'saldoAngsuran' => $saldoAngsuran,
+        ];
+    }
+
     public function bukuBesarPembantu(Request $request)
     {
         // Get all guru members
@@ -982,179 +1294,27 @@ class AccountingController extends Controller
         $entriesSimpananSukarela = collect();
         $entriesJasa = collect();
         $entriesAngsuranPokok = collect();
+        $saldoPokok = 0;
+        $saldoWajib = 0;
+        $saldoSukarela = 0;
+        $saldoJasa = 0;
+        $saldoAngsuran = 0;
 
         if ($request->filled('anggota_id')) {
             $selectedGuru = \App\Models\Anggota::find($request->anggota_id);
 
             if ($selectedGuru) {
-
-                // ============================================================
-                // 1. SIMPANAN POKOK
-                // ============================================================
-                $simpananPokokArr = [];
-                $spQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
-                    ->where('jenis_simpanan', 'pokok');
-                if ($request->filled('start_date')) {
-                    $spQuery->whereDate('waktu_transaksi', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $spQuery->whereDate('waktu_transaksi', '<=', $request->end_date);
-                }
-                foreach ($spQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-                    $simpananPokokArr[] = [
-                        'tanggal' => $s->waktu_transaksi,
-                        'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Pokok' : 'Penarikan Simpanan Pokok',
-                        'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                        'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                        'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-                    ];
-                }
-                $entriesSimpananPokok = collect($simpananPokokArr);
-
-                // ============================================================
-                // 2. SIMPANAN WAJIB
-                // ============================================================
-                $simpananWajibArr = [];
-                $swQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
-                    ->where('jenis_simpanan', 'wajib');
-                if ($request->filled('start_date')) {
-                    $swQuery->whereDate('waktu_transaksi', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $swQuery->whereDate('waktu_transaksi', '<=', $request->end_date);
-                }
-                foreach ($swQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-                    $simpananWajibArr[] = [
-                        'tanggal' => $s->waktu_transaksi,
-                        'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Wajib' : 'Penarikan Simpanan Wajib',
-                        'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                        'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                        'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-                    ];
-                }
-                $entriesSimpananWajib = collect($simpananWajibArr);
-
-                // ============================================================
-                // 3. SIMPANAN SUKARELA
-                // ============================================================
-                $simpananSukarelaArr = [];
-                $ssQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
-                    ->where('jenis_simpanan', 'sukarela');
-                if ($request->filled('start_date')) {
-                    $ssQuery->whereDate('waktu_transaksi', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $ssQuery->whereDate('waktu_transaksi', '<=', $request->end_date);
-                }
-                foreach ($ssQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-                    $simpananSukarelaArr[] = [
-                        'tanggal' => $s->waktu_transaksi,
-                        'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Sukarela' : 'Penarikan Simpanan Sukarela',
-                        'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                        'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                        'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-                    ];
-                }
-                $entriesSimpananSukarela = collect($simpananSukarelaArr);
-
-                // ============================================================
-                // 4. JASA PINJAMAN (bunga/jasa dari angsuran)
-                // ============================================================
-                $jasaArr = [];
-                $angsuranJasaQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
-                    $q->where('anggota_id', $selectedGuru->id);
-                })->with('pinjaman');
-                if ($request->filled('start_date')) {
-                    $angsuranJasaQuery->whereDate('waktu_bayar', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $angsuranJasaQuery->whereDate('waktu_bayar', '<=', $request->end_date);
-                }
-                foreach ($angsuranJasaQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
-                    if ($a->bunga_jasa > 0) {
-                        $jasaArr[] = [
-                            'tanggal' => $a->waktu_bayar,
-                            'keterangan' => 'Pembayaran Jasa Pinjaman',
-                            'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                            'debit' => $a->bunga_jasa,
-                            'credit' => 0,
-                        ];
-                    }
-                }
-                $entriesJasa = collect($jasaArr);
-
-                // ============================================================
-                // 5. ANGSURAN POKOK (pencairan + pembayaran pokok)
-                // ============================================================
-                $angsuranPokokArr = [];
-
-                // 5a. Pencairan Pinjaman → Kredit (piutang timbul)
-                $pinjamanQuery = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id);
-                if ($request->filled('start_date')) {
-                    $pinjamanQuery->whereDate('tanggal_pinjam', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $pinjamanQuery->whereDate('tanggal_pinjam', '<=', $request->end_date);
-                }
-                foreach ($pinjamanQuery->orderBy('tanggal_pinjam', 'asc')->get() as $p) {
-                    if ($p->isTopup() && $p->sisa_pokok_lama > 0) {
-                        $angsuranPokokArr[] = [
-                            'tanggal' => $p->tanggal_pinjam,
-                            'sort_id' => 99000 + $p->id,
-                            'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
-                            'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
-                            'debit' => $p->sisa_pokok_lama,
-                            'credit' => 0,
-                        ];
-                    }
-
-                    $angsuranPokokArr[] = [
-                        'tanggal' => $p->tanggal_pinjam,
-                        'sort_id' => 100000 + $p->id,
-                        'keterangan' => 'Pencairan Pinjaman (Rp ' . number_format($p->jumlah_pinjam, 0, ',', '.') . ')',
-                        'ref' => 'PJM-' . str_pad($p->id, 4, '0', STR_PAD_LEFT),
-                        'debit' => 0,
-                        'credit' => $p->jumlah_pinjam,
-                    ];
-                }
-
-                // 5b. Pembayaran Angsuran Pokok → Debit (piutang berkurang)
-                $angsuranPokokQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
-                    $q->where('anggota_id', $selectedGuru->id);
-                })->with('pinjaman');
-                if ($request->filled('start_date')) {
-                    $angsuranPokokQuery->whereDate('waktu_bayar', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $angsuranPokokQuery->whereDate('waktu_bayar', '<=', $request->end_date);
-                }
-                foreach ($angsuranPokokQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
-                    if ($a->pokok_angsuran > 0) {
-                        $angsuranPokokArr[] = [
-                            'tanggal' => $a->waktu_bayar,
-                            'sort_id' => 200000 + $a->id,
-                            'keterangan' => 'Bayar Angsuran Pokok',
-                            'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                            'debit' => $a->pokok_angsuran,
-                            'credit' => 0,
-                        ];
-                    }
-                }
-
-                // Sort by date then by sort_id
-                usort($angsuranPokokArr, function ($a, $b) {
-                    $cmp = strcmp($a['tanggal'], $b['tanggal']);
-                    if ($cmp !== 0) return $cmp;
-                    return ($a['sort_id'] ?? 0) - ($b['sort_id'] ?? 0);
-                });
-
-                // Remove sort_id before passing to view
-                $angsuranPokokArr = array_map(function ($item) {
-                    unset($item['sort_id']);
-                    return $item;
-                }, $angsuranPokokArr);
-
-                $entriesAngsuranPokok = collect($angsuranPokokArr);
+                $bukuData = $this->getBukuBesarPembantuData($selectedGuru, $request->start_date, $request->end_date);
+                $entriesSimpananPokok = $bukuData['entriesSimpananPokok'];
+                $entriesSimpananWajib = $bukuData['entriesSimpananWajib'];
+                $entriesSimpananSukarela = $bukuData['entriesSimpananSukarela'];
+                $entriesJasa = $bukuData['entriesJasa'];
+                $entriesAngsuranPokok = $bukuData['entriesAngsuranPokok'];
+                $saldoPokok = $bukuData['saldoPokok'];
+                $saldoWajib = $bukuData['saldoWajib'];
+                $saldoSukarela = $bukuData['saldoSukarela'];
+                $saldoJasa = $bukuData['saldoJasa'];
+                $saldoAngsuran = $bukuData['saldoAngsuran'];
             }
         }
 
@@ -1165,7 +1325,12 @@ class AccountingController extends Controller
             'entriesSimpananWajib',
             'entriesSimpananSukarela',
             'entriesJasa',
-            'entriesAngsuranPokok'
+            'entriesAngsuranPokok',
+            'saldoPokok',
+            'saldoWajib',
+            'saldoSukarela',
+            'saldoJasa',
+            'saldoAngsuran'
         ));
     }
 
@@ -1185,171 +1350,11 @@ class AccountingController extends Controller
                 ->with('error', 'Anggota tidak ditemukan.');
         }
 
-        // Reuse the same query logic as bukuBesarPembantu
-        // 1. SIMPANAN POKOK
-        $simpananPokokArr = [];
-        $spQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
-            ->where('jenis_simpanan', 'pokok');
-        if ($request->filled('start_date')) {
-            $spQuery->whereDate('waktu_transaksi', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $spQuery->whereDate('waktu_transaksi', '<=', $request->end_date);
-        }
-        foreach ($spQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-            $simpananPokokArr[] = [
-                'tanggal' => $s->waktu_transaksi,
-                'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Pokok' : 'Penarikan Simpanan Pokok',
-                'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-            ];
-        }
-        $entriesSimpananPokok = collect($simpananPokokArr);
+        $bukuData = $this->getBukuBesarPembantuData($selectedGuru, $request->start_date, $request->end_date);
 
-        // 2. SIMPANAN WAJIB
-        $simpananWajibArr = [];
-        $swQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
-            ->where('jenis_simpanan', 'wajib');
-        if ($request->filled('start_date')) {
-            $swQuery->whereDate('waktu_transaksi', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $swQuery->whereDate('waktu_transaksi', '<=', $request->end_date);
-        }
-        foreach ($swQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-            $simpananWajibArr[] = [
-                'tanggal' => $s->waktu_transaksi,
-                'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Wajib' : 'Penarikan Simpanan Wajib',
-                'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-            ];
-        }
-        $entriesSimpananWajib = collect($simpananWajibArr);
-
-        // 3. SIMPANAN SUKARELA
-        $simpananSukarelaArr = [];
-        $ssQuery = \App\Models\Simpanan::where('anggota_id', $selectedGuru->id)
-            ->where('jenis_simpanan', 'sukarela');
-        if ($request->filled('start_date')) {
-            $ssQuery->whereDate('waktu_transaksi', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $ssQuery->whereDate('waktu_transaksi', '<=', $request->end_date);
-        }
-        foreach ($ssQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-            $simpananSukarelaArr[] = [
-                'tanggal' => $s->waktu_transaksi,
-                'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Sukarela' : 'Penarikan Simpanan Sukarela',
-                'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-            ];
-        }
-        $entriesSimpananSukarela = collect($simpananSukarelaArr);
-
-        // 4. JASA PINJAMAN
-        $jasaArr = [];
-        $angsuranJasaQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
-            $q->where('anggota_id', $selectedGuru->id);
-        })->with('pinjaman');
-        if ($request->filled('start_date')) {
-            $angsuranJasaQuery->whereDate('waktu_bayar', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $angsuranJasaQuery->whereDate('waktu_bayar', '<=', $request->end_date);
-        }
-        foreach ($angsuranJasaQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
-            if ($a->bunga_jasa > 0) {
-                $jasaArr[] = [
-                    'tanggal' => $a->waktu_bayar,
-                    'keterangan' => 'Pembayaran Jasa Pinjaman',
-                    'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $a->bunga_jasa,
-                    'credit' => 0,
-                ];
-            }
-        }
-        $entriesJasa = collect($jasaArr);
-
-        // 5. ANGSURAN POKOK
-        $angsuranPokokArr = [];
-
-        // 5a. Pencairan Pinjaman
-        $pinjamanQuery = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id);
-        if ($request->filled('start_date')) {
-            $pinjamanQuery->whereDate('tanggal_pinjam', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $pinjamanQuery->whereDate('tanggal_pinjam', '<=', $request->end_date);
-        }
-        foreach ($pinjamanQuery->orderBy('tanggal_pinjam', 'asc')->get() as $p) {
-            if ($p->isTopup() && $p->sisa_pokok_lama > 0) {
-                $angsuranPokokArr[] = [
-                    'tanggal' => $p->tanggal_pinjam,
-                    'sort_id' => 99000 + $p->id,
-                    'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
-                    'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $p->sisa_pokok_lama,
-                    'credit' => 0,
-                ];
-            }
-
-            $angsuranPokokArr[] = [
-                'tanggal' => $p->tanggal_pinjam,
-                'sort_id' => 100000 + $p->id,
-                'keterangan' => 'Pencairan Pinjaman (Rp ' . number_format($p->jumlah_pinjam, 0, ',', '.') . ')',
-                'ref' => 'PJM-' . str_pad($p->id, 4, '0', STR_PAD_LEFT),
-                'debit' => 0,
-                'credit' => $p->jumlah_pinjam,
-            ];
-        }
-
-        // 5b. Pembayaran Angsuran Pokok
-        $angsuranPokokQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
-            $q->where('anggota_id', $selectedGuru->id);
-        })->with('pinjaman');
-        if ($request->filled('start_date')) {
-            $angsuranPokokQuery->whereDate('waktu_bayar', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $angsuranPokokQuery->whereDate('waktu_bayar', '<=', $request->end_date);
-        }
-        foreach ($angsuranPokokQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
-            if ($a->pokok_angsuran > 0) {
-                $angsuranPokokArr[] = [
-                    'tanggal' => $a->waktu_bayar,
-                    'sort_id' => 200000 + $a->id,
-                    'keterangan' => 'Bayar Angsuran Pokok',
-                    'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $a->pokok_angsuran,
-                    'credit' => 0,
-                ];
-            }
-        }
-
-        usort($angsuranPokokArr, function ($a, $b) {
-            $cmp = strcmp($a['tanggal'], $b['tanggal']);
-            if ($cmp !== 0) return $cmp;
-            return ($a['sort_id'] ?? 0) - ($b['sort_id'] ?? 0);
-        });
-
-        $angsuranPokokArr = array_map(function ($item) {
-            unset($item['sort_id']);
-            return $item;
-        }, $angsuranPokokArr);
-
-        $entriesAngsuranPokok = collect($angsuranPokokArr);
-
-        return view('accounting.buku-besar-pembantu-print', compact(
-            'selectedGuru',
-            'entriesSimpananPokok',
-            'entriesSimpananWajib',
-            'entriesSimpananSukarela',
-            'entriesJasa',
-            'entriesAngsuranPokok'
-        ));
+        return view('accounting.buku-besar-pembantu-print', array_merge([
+            'selectedGuru' => $selectedGuru,
+        ], $bukuData));
     }
 
     /**
@@ -1397,183 +1402,14 @@ class AccountingController extends Controller
         $pdfFiles = [];
 
         foreach ($guruList as $index => $guru) {
-            // 1. SIMPANAN POKOK
-            $simpananPokokArr = [];
-            $spQuery = \App\Models\Simpanan::where('anggota_id', $guru->id)
-                ->where('jenis_simpanan', 'pokok');
-            if ($startDate) {
-                $spQuery->whereDate('waktu_transaksi', '>=', $startDate);
-            }
-            if ($endDate) {
-                $spQuery->whereDate('waktu_transaksi', '<=', $endDate);
-            }
-            foreach ($spQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-                $simpananPokokArr[] = [
-                    'tanggal' => $s->waktu_transaksi,
-                    'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Pokok' : 'Penarikan Simpanan Pokok',
-                    'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                    'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-                ];
-            }
-            $entriesSimpananPokok = collect($simpananPokokArr);
-
-            // 2. SIMPANAN WAJIB
-            $simpananWajibArr = [];
-            $swQuery = \App\Models\Simpanan::where('anggota_id', $guru->id)
-                ->where('jenis_simpanan', 'wajib');
-            if ($startDate) {
-                $swQuery->whereDate('waktu_transaksi', '>=', $startDate);
-            }
-            if ($endDate) {
-                $swQuery->whereDate('waktu_transaksi', '<=', $endDate);
-            }
-            foreach ($swQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-                $simpananWajibArr[] = [
-                    'tanggal' => $s->waktu_transaksi,
-                    'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Wajib' : 'Penarikan Simpanan Wajib',
-                    'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                    'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-                ];
-            }
-            $entriesSimpananWajib = collect($simpananWajibArr);
-
-            // 3. SIMPANAN SUKARELA
-            $simpananSukarelaArr = [];
-            $ssQuery = \App\Models\Simpanan::where('anggota_id', $guru->id)
-                ->where('jenis_simpanan', 'sukarela');
-            if ($startDate) {
-                $ssQuery->whereDate('waktu_transaksi', '>=', $startDate);
-            }
-            if ($endDate) {
-                $ssQuery->whereDate('waktu_transaksi', '<=', $endDate);
-            }
-            foreach ($ssQuery->orderBy('waktu_transaksi', 'asc')->orderBy('id', 'asc')->get() as $s) {
-                $simpananSukarelaArr[] = [
-                    'tanggal' => $s->waktu_transaksi,
-                    'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Sukarela' : 'Penarikan Simpanan Sukarela',
-                    'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                    'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
-                ];
-            }
-            $entriesSimpananSukarela = collect($simpananSukarelaArr);
-
-            // 4. JASA PINJAMAN
-            $jasaArr = [];
-            $angsuranJasaQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($guru) {
-                $q->where('anggota_id', $guru->id);
-            })->with('pinjaman');
-            if ($startDate) {
-                $angsuranJasaQuery->whereDate('waktu_bayar', '>=', $startDate);
-            }
-            if ($endDate) {
-                $angsuranJasaQuery->whereDate('waktu_bayar', '<=', $endDate);
-            }
-            foreach ($angsuranJasaQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
-                if ($a->bunga_jasa > 0) {
-                    $jasaArr[] = [
-                        'tanggal' => $a->waktu_bayar,
-                        'keterangan' => 'Pembayaran Jasa Pinjaman',
-                        'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                        'debit' => $a->bunga_jasa,
-                        'credit' => 0,
-                    ];
-                }
-            }
-            $entriesJasa = collect($jasaArr);
-
-            // 5. ANGSURAN POKOK
-            $angsuranPokokArr = [];
-
-            $pinjamanQuery = \App\Models\Pinjaman::where('anggota_id', $guru->id);
-            if ($startDate) {
-                $pinjamanQuery->whereDate('tanggal_pinjam', '>=', $startDate);
-            }
-            if ($endDate) {
-                $pinjamanQuery->whereDate('tanggal_pinjam', '<=', $endDate);
-            }
-            foreach ($pinjamanQuery->orderBy('tanggal_pinjam', 'asc')->get() as $p) {
-                if ($p->isTopup() && $p->sisa_pokok_lama > 0) {
-                    $angsuranPokokArr[] = [
-                        'tanggal' => $p->tanggal_pinjam,
-                        'sort_id' => 99000 + $p->id,
-                        'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
-                        'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
-                        'debit' => $p->sisa_pokok_lama,
-                        'credit' => 0,
-                    ];
-                }
-
-                $angsuranPokokArr[] = [
-                    'tanggal' => $p->tanggal_pinjam,
-                    'sort_id' => 100000 + $p->id,
-                    'keterangan' => 'Pencairan Pinjaman (Rp ' . number_format($p->jumlah_pinjam, 0, ',', '.') . ')',
-                    'ref' => 'PJM-' . str_pad($p->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => 0,
-                    'credit' => $p->jumlah_pinjam,
-                ];
-            }
-
-            $angsuranPokokQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($guru) {
-                $q->where('anggota_id', $guru->id);
-            })->with('pinjaman');
-            if ($startDate) {
-                $angsuranPokokQuery->whereDate('waktu_bayar', '>=', $startDate);
-            }
-            if ($endDate) {
-                $angsuranPokokQuery->whereDate('waktu_bayar', '<=', $endDate);
-            }
-            foreach ($angsuranPokokQuery->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc')->get() as $a) {
-                if ($a->pokok_angsuran > 0) {
-                    $angsuranPokokArr[] = [
-                        'tanggal' => $a->waktu_bayar,
-                        'sort_id' => 200000 + $a->id,
-                        'keterangan' => 'Bayar Angsuran Pokok',
-                        'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                        'debit' => $a->pokok_angsuran,
-                        'credit' => 0,
-                    ];
-                }
-            }
-
-            usort($angsuranPokokArr, function ($a, $b) {
-                $cmp = strcmp($a['tanggal'], $b['tanggal']);
-                if ($cmp !== 0) return $cmp;
-                return ($a['sort_id'] ?? 0) - ($b['sort_id'] ?? 0);
-            });
-
-            $angsuranPokokArr = array_map(function ($item) {
-                unset($item['sort_id']);
-                return $item;
-            }, $angsuranPokokArr);
-
-            $entriesAngsuranPokok = collect($angsuranPokokArr);
-
-            // Hitung saldo
-            $saldoPokok = $entriesSimpananPokok->sum('debit') - $entriesSimpananPokok->sum('credit');
-            $saldoWajib = $entriesSimpananWajib->sum('debit') - $entriesSimpananWajib->sum('credit');
-            $saldoSukarela = $entriesSimpananSukarela->sum('debit') - $entriesSimpananSukarela->sum('credit');
-            $saldoJasa = $entriesJasa->sum('debit') - $entriesJasa->sum('credit');
-            $saldoAngsuran = $entriesAngsuranPokok->sum('debit') - $entriesAngsuranPokok->sum('credit');
+            $bukuData = $this->getBukuBesarPembantuData($guru, $startDate, $endDate);
 
             // Generate PDF
-            $data = [
+            $data = array_merge([
                 'title' => 'BUKU BESAR PEMBANTU',
                 'subtitle' => $subtitle ?: 'Seluruh Periode',
                 'selectedGuru' => $guru,
-                'entriesSimpananPokok' => $entriesSimpananPokok,
-                'entriesSimpananWajib' => $entriesSimpananWajib,
-                'entriesSimpananSukarela' => $entriesSimpananSukarela,
-                'entriesJasa' => $entriesJasa,
-                'entriesAngsuranPokok' => $entriesAngsuranPokok,
-                'saldoPokok' => $saldoPokok,
-                'saldoWajib' => $saldoWajib,
-                'saldoSukarela' => $saldoSukarela,
-                'saldoJasa' => $saldoJasa,
-                'saldoAngsuran' => $saldoAngsuran,
-            ];
+            ], $bukuData);
 
             $pdf = Pdf::loadView('pdf.buku-besar-pembantu', $data)->setPaper('a4', 'portrait');
 
