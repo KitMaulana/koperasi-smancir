@@ -273,10 +273,10 @@
 
     {{-- Info Anggota --}}
     @php
-        $saldoPokok = $entriesSimpananPokok->sum('debit') - $entriesSimpananPokok->sum('credit');
-        $saldoWajib = $entriesSimpananWajib->sum('debit') - $entriesSimpananWajib->sum('credit');
-        $saldoSukarela = $entriesSimpananSukarela->sum('debit') - $entriesSimpananSukarela->sum('credit');
-        $saldoJasa = $entriesJasa->sum('debit') - $entriesJasa->sum('credit');
+        $saldoPokok = $entriesSimpananPokok->sum('credit') - $entriesSimpananPokok->sum('debit');
+        $saldoWajib = $entriesSimpananWajib->sum('credit') - $entriesSimpananWajib->sum('debit');
+        $saldoSukarela = $entriesSimpananSukarela->sum('credit') - $entriesSimpananSukarela->sum('debit');
+        $saldoJasa = $entriesJasa->sum('credit') - $entriesJasa->sum('debit');
         $saldoAngsuran = $entriesAngsuranPokok->sum('debit') - $entriesAngsuranPokok->sum('credit');
     @endphp
 
@@ -367,7 +367,7 @@
                     $jasaPerTahun = $entriesJasa->groupBy(function($item) {
                         return date('Y', strtotime($item['tanggal']));
                     })->map(function($yearEntries) {
-                        return $yearEntries->sum('debit') - $yearEntries->sum('credit');
+                        return $yearEntries->sum('credit') - $yearEntries->sum('debit');
                     })->sortKeysDesc();
                 @endphp
                 @foreach($jasaPerTahun as $tahun => $totalJasaTahun)

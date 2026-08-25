@@ -60,7 +60,7 @@
         $jasaPerTahun = $entriesJasa->groupBy(function($item) {
             return date('Y', strtotime($item['tanggal']));
         })->map(function($yearEntries) {
-            return $yearEntries->sum('debit') - $yearEntries->sum('credit');
+            return $yearEntries->sum('credit') - $yearEntries->sum('debit');
         })->sortKeysDesc();
     @endphp
     @foreach($jasaPerTahun as $tahun => $totalJasaTahun)

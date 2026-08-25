@@ -990,16 +990,16 @@ class AccountingController extends Controller
                     'tanggal' => $startDate,
                     'keterangan' => 'Saldo Awal Simpanan Pokok',
                     'ref' => 'SALDO-AWAL',
-                    'debit' => $saldoAwal,
-                    'credit' => 0,
+                    'debit' => 0,
+                    'credit' => $saldoAwal,
                 ];
             } elseif ($saldoAwal < 0) {
                 $simpananPokokArr[] = [
                     'tanggal' => $startDate,
                     'keterangan' => 'Saldo Awal Simpanan Pokok',
                     'ref' => 'SALDO-AWAL',
-                    'debit' => 0,
-                    'credit' => abs($saldoAwal),
+                    'debit' => abs($saldoAwal),
+                    'credit' => 0,
                 ];
             }
         }
@@ -1016,8 +1016,8 @@ class AccountingController extends Controller
                 'tanggal' => $s->waktu_transaksi,
                 'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Pokok' : 'Penarikan Simpanan Pokok',
                 'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                'debit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                'credit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
             ];
         }
         $entriesSimpananPokok = collect($simpananPokokArr);
@@ -1041,16 +1041,16 @@ class AccountingController extends Controller
                     'tanggal' => $startDate,
                     'keterangan' => 'Saldo Awal Simpanan Wajib',
                     'ref' => 'SALDO-AWAL',
-                    'debit' => $saldoAwal,
-                    'credit' => 0,
+                    'debit' => 0,
+                    'credit' => $saldoAwal,
                 ];
             } elseif ($saldoAwal < 0) {
                 $simpananWajibArr[] = [
                     'tanggal' => $startDate,
                     'keterangan' => 'Saldo Awal Simpanan Wajib',
                     'ref' => 'SALDO-AWAL',
-                    'debit' => 0,
-                    'credit' => abs($saldoAwal),
+                    'debit' => abs($saldoAwal),
+                    'credit' => 0,
                 ];
             }
         }
@@ -1067,8 +1067,8 @@ class AccountingController extends Controller
                 'tanggal' => $s->waktu_transaksi,
                 'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Wajib' : 'Penarikan Simpanan Wajib',
                 'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                'debit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                'credit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
             ];
         }
         $entriesSimpananWajib = collect($simpananWajibArr);
@@ -1092,16 +1092,16 @@ class AccountingController extends Controller
                     'tanggal' => $startDate,
                     'keterangan' => 'Saldo Awal Simpanan Sukarela',
                     'ref' => 'SALDO-AWAL',
-                    'debit' => $saldoAwal,
-                    'credit' => 0,
+                    'debit' => 0,
+                    'credit' => $saldoAwal,
                 ];
             } elseif ($saldoAwal < 0) {
                 $simpananSukarelaArr[] = [
                     'tanggal' => $startDate,
                     'keterangan' => 'Saldo Awal Simpanan Sukarela',
                     'ref' => 'SALDO-AWAL',
-                    'debit' => 0,
-                    'credit' => abs($saldoAwal),
+                    'debit' => abs($saldoAwal),
+                    'credit' => 0,
                 ];
             }
         }
@@ -1118,8 +1118,8 @@ class AccountingController extends Controller
                 'tanggal' => $s->waktu_transaksi,
                 'keterangan' => $s->jenis_transaksi == 'masuk' ? 'Setoran Simpanan Sukarela' : 'Penarikan Simpanan Sukarela',
                 'ref' => 'SMP-' . str_pad($s->id, 4, '0', STR_PAD_LEFT),
-                'debit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
-                'credit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                'debit' => $s->jenis_transaksi == 'masuk' ? 0 : $s->jumlah,
+                'credit' => $s->jenis_transaksi == 'masuk' ? $s->jumlah : 0,
             ];
         }
         $entriesSimpananSukarela = collect($simpananSukarelaArr);
@@ -1141,8 +1141,8 @@ class AccountingController extends Controller
                     'tanggal' => $a->waktu_bayar,
                     'keterangan' => 'Pembayaran Jasa Pinjaman',
                     'ref' => 'AGS-' . str_pad($a->id, 4, '0', STR_PAD_LEFT),
-                    'debit' => $a->bunga_jasa,
-                    'credit' => 0,
+                    'debit' => 0,
+                    'credit' => $a->bunga_jasa,
                 ];
             }
         }
@@ -1189,7 +1189,7 @@ class AccountingController extends Controller
             }
         }
 
-        // 5b. Pencairan Pinjaman → DEBIT (piutang anggota bertambah)
+        // 5b. Pencairan Pinjaman → DEBIT (piutang anggota bertambah / uang keluar dari koperasi)
         $pinjamanQuery = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id);
         if ($startDate) {
             $pinjamanQuery->whereDate('tanggal_pinjam', '>=', $startDate);
@@ -1219,7 +1219,7 @@ class AccountingController extends Controller
             ];
         }
 
-        // 5c. Pembayaran Angsuran Pokok → KREDIT (piutang anggota berkurang)
+        // 5c. Pembayaran Angsuran Pokok → KREDIT (piutang anggota berkurang / uang masuk ke koperasi)
         $angsuranPokokQuery = \App\Models\Angsuran::whereHas('pinjaman', function ($q) use ($selectedGuru) {
             $q->where('anggota_id', $selectedGuru->id);
         })->with('pinjaman');
@@ -1258,10 +1258,10 @@ class AccountingController extends Controller
         $entriesAngsuranPokok = collect($angsuranPokokArr);
 
         // Hitung total saldo
-        $saldoPokok = $entriesSimpananPokok->sum('debit') - $entriesSimpananPokok->sum('credit');
-        $saldoWajib = $entriesSimpananWajib->sum('debit') - $entriesSimpananWajib->sum('credit');
-        $saldoSukarela = $entriesSimpananSukarela->sum('debit') - $entriesSimpananSukarela->sum('credit');
-        $saldoJasa = $entriesJasa->sum('debit') - $entriesJasa->sum('credit');
+        $saldoPokok = $entriesSimpananPokok->sum('credit') - $entriesSimpananPokok->sum('debit');
+        $saldoWajib = $entriesSimpananWajib->sum('credit') - $entriesSimpananWajib->sum('debit');
+        $saldoSukarela = $entriesSimpananSukarela->sum('credit') - $entriesSimpananSukarela->sum('debit');
+        $saldoJasa = $entriesJasa->sum('credit') - $entriesJasa->sum('debit');
         $saldoAngsuran = $entriesAngsuranPokok->sum('debit') - $entriesAngsuranPokok->sum('credit');
 
         return [
