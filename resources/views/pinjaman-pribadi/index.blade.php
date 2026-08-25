@@ -150,7 +150,7 @@
                             
                             @if($pinjaman->isTopup())
                                 <div class="alert alert-info py-2 px-3 mb-3 border-info rounded-3 small">
-                                    <i class="fa-solid fa-circle-info me-2"></i> Pinjaman ini adalah hasil <strong>Top-Up (Rollover)</strong> dari pinjaman sebelumnya, dengan Roll-Over Sisa Pokok Lama sebesar: <strong>Rp {{ number_format($pinjaman->sisa_pokok_lama, 0, ',', '.') }}</strong>
+                                    <i class="fa-solid fa-circle-info me-2"></i> Pinjaman ini adalah hasil <strong>Top-Up Pinjaman</strong> dari pinjaman sebelumnya, dengan Sisa Pokok Lama sebesar: <strong>Rp {{ number_format($pinjaman->sisa_pokok_lama, 0, ',', '.') }}</strong>
                                 </div>
                             @endif
 

@@ -111,9 +111,9 @@ class AccountingService
     /**
      * Record jurnal untuk pinjaman top-up.
      * Hanya dana baru yang dicairkan yang dicatat sebagai pengeluaran kas.
-     * Sisa pokok lama hanya rollover piutang (tidak ada pengeluaran kas).
+     * Sisa pokok lama digabungkan ke pinjaman baru (tidak ada pengeluaran kas).
      */
-    public function recordPinjamanTopup($pinjaman, $danaCair, $rolloverPokok)
+    public function recordPinjamanTopup($pinjaman, $danaCair, $sisaPokokLama)
     {
         $kasId = $this->getAccountId('1.1.1');
         $piutangId = $this->getAccountId('1.1.2');
@@ -121,7 +121,7 @@ class AccountingService
         if (!$kasId || !$piutangId) return;
 
         $namaAnggota = $pinjaman->anggota->nama_anggota;
-        $desc = "Top-Up Pinjaman - " . $namaAnggota . " (Cair: Rp " . number_format($danaCair, 0, ',', '.') . ", Rollover: Rp " . number_format($rolloverPokok, 0, ',', '.') . ")";
+        $desc = "Top-Up Pinjaman - " . $namaAnggota . " (Cair: Rp " . number_format($danaCair, 0, ',', '.') . ", Sisa Pokok Lama: Rp " . number_format($sisaPokokLama, 0, ',', '.') . ")";
 
         $journal = AccountingJournal::create([
             'transaction_date' => $pinjaman->tanggal_pinjam,
@@ -132,7 +132,7 @@ class AccountingService
             'anggota_id' => $pinjaman->anggota_id,
         ]);
 
-        // Debit Piutang hanya dana baru (rollover sudah tercatat di piutang pinjaman lama)
+        // Debit Piutang hanya dana baru (sisa pokok lama sudah tercatat di piutang pinjaman lama)
         $journal->details()->create([
             'accounting_account_id' => $piutangId,
             'debit' => $danaCair,

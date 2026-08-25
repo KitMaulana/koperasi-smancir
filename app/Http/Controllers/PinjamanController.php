@@ -95,7 +95,7 @@ class PinjamanController extends Controller
             $nominalTopupBaru = $request->jumlah_pinjam; // dana baru yang dicairkan
             $totalPinjamanBaru = $sisaPokokLama + $nominalTopupBaru; // total pokok gabungan
 
-            // Tandai pinjaman lama sebagai lunas (di-rollover)
+            // Tandai pinjaman lama sebagai lunas (Top-Up pinjaman)
             $pinjamanAktif->update(['status' => 'lunas']);
 
             // Buat pinjaman baru (top-up)
@@ -117,7 +117,7 @@ class PinjamanController extends Controller
             \App\Models\DanaTransit::create([
                 'jenis' => 'keluar',
                 'jumlah' => $nominalTopupBaru,
-                'keterangan' => 'Pencairan Top-Up pinjaman untuk anggota: ' . \App\Models\Anggota::find($request->anggota_id)->nama_anggota . ' (Rollover sisa pokok: Rp ' . number_format($sisaPokokLama, 0, ',', '.') . ')',
+                'keterangan' => 'Pencairan Top-Up pinjaman untuk anggota: ' . \App\Models\Anggota::find($request->anggota_id)->nama_anggota . ' (Sisa pokok lama: Rp ' . number_format($sisaPokokLama, 0, ',', '.') . ')',
                 'sumber' => 'pinjaman',
                 'referensi_id' => $pinjaman->id,
                 'waktu_transaksi' => $request->tanggal_pinjam . ' ' . now()->format('H:i:s'),
@@ -137,7 +137,7 @@ class PinjamanController extends Controller
 
             return redirect()->route('pinjaman.index')->with('success',
                 'Top-Up pinjaman berhasil! Dana cair: Rp ' . number_format($nominalTopupBaru, 0, ',', '.') .
-                ', Rollover pokok lama: Rp ' . number_format($sisaPokokLama, 0, ',', '.') .
+                ', Sisa pokok lama: Rp ' . number_format($sisaPokokLama, 0, ',', '.') .
                 ', Total pinjaman baru: Rp ' . number_format($totalPinjamanBaru, 0, ',', '.')
             );
         }

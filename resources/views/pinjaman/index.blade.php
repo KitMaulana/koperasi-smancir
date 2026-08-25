@@ -255,7 +255,7 @@
                             <hr class="my-2">
                             <small class="text-muted">
                                 <i class="fa-solid fa-info-circle me-1"></i>
-                                Sisa pokok lama akan di-rollover ke pinjaman baru. Dana yang dicairkan hanya nominal tambahan yang diinput di bawah.
+                                Sisa pokok lama akan digabungkan ke pinjaman baru (Top-Up Pinjaman). Dana yang dicairkan hanya nominal tambahan yang diinput di bawah.
                             </small>
                         </div>
                     </div>
@@ -456,7 +456,7 @@
                     @if($pinjamanItem->isTopup())
                     <div class="alert alert-warning py-2 mb-2" style="font-size: 12px;">
                         <i class="fa-solid fa-info-circle me-1"></i>
-                        <strong>Top-Up:</strong> Dana cair Rp {{ number_format($pinjamanItem->dana_cair, 0, ',', '.') }} + Rollover pokok lama Rp {{ number_format($pinjamanItem->sisa_pokok_lama, 0, ',', '.') }}
+                        <strong>Top-Up:</strong> Dana cair Rp {{ number_format($pinjamanItem->dana_cair, 0, ',', '.') }} + Sisa pokok lama Rp {{ number_format($pinjamanItem->sisa_pokok_lama, 0, ',', '.') }}
                         | Jasa lama: Rp {{ number_format($pinjamanItem->jasa_lama, 0, ',', '.') }}/bulan
                         @if($pinjamanItem->pokokLamaSudahLunas())
                             | <span class="text-success fw-bold">Pokok lama LUNAS</span>

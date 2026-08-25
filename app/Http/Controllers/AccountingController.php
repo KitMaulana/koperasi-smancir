@@ -1161,12 +1161,12 @@ class AccountingController extends Controller
                 $q->where('anggota_id', $selectedGuru->id);
             })->whereDate('waktu_bayar', '<', $startDate)->sum('pokok_angsuran');
 
-            $totalRolloverLalu = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id)
+            $totalSisaPokokLamaLalu = \App\Models\Pinjaman::where('anggota_id', $selectedGuru->id)
                 ->whereNotNull('parent_pinjaman_id')
                 ->whereDate('tanggal_pinjam', '<', $startDate)
                 ->sum('sisa_pokok_lama');
 
-            $saldoAwalPokok = $totalPinjamLalu - ($totalAngsurLalu + $totalRolloverLalu);
+            $saldoAwalPokok = $totalPinjamLalu - ($totalAngsurLalu + $totalSisaPokokLamaLalu);
 
             if ($saldoAwalPokok > 0) {
                 $angsuranPokokArr[] = [
@@ -1202,7 +1202,7 @@ class AccountingController extends Controller
                 $angsuranPokokArr[] = [
                     'tanggal' => $p->tanggal_pinjam,
                     'sort_id' => 99000 + $p->id,
-                    'keterangan' => 'Pelunasan Rollover Top-Up (Sisa Pokok)',
+                    'keterangan' => 'Pelunasan Sisa Pokok Lama (Top-Up Pinjaman)',
                     'ref' => 'PJM-' . str_pad($p->parent_pinjaman_id, 4, '0', STR_PAD_LEFT),
                     'debit' => 0,
                     'credit' => $p->sisa_pokok_lama,
