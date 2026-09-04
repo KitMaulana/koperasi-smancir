@@ -48,11 +48,12 @@ class PinjamanController extends Controller
                 $guru->pinjaman_berjalan = null;
             }
 
-            // Kolom terbayar jasa terus menjumlahkan seluruh pinjaman anggota selama perhitungan belum tutup buku tahunan
+            // Kolom terbayar jasa hanya menjumlahkan tahun 2026 (tahun 2025 ke bawah dianggap sudah tutup buku)
+            // dan akan ter-reset jika tahun 2026 telah dilakukan tutup buku tahunan
             $guru->terbayar_jasa = $guru->pinjamans->flatMap->angsurans
                 ->filter(function ($angsuran) use ($closedYears) {
                     $year = (int) date('Y', strtotime($angsuran->waktu_bayar));
-                    return !in_array($year, $closedYears);
+                    return $year == 2026 && !in_array($year, $closedYears);
                 })
                 ->sum('bunga_jasa');
         }

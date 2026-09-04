@@ -442,8 +442,8 @@
                 <div class="alert alert-info py-2 px-3 mb-3 d-flex justify-content-between align-items-center shadow-sm" style="border-radius: 8px;">
                     <div>
                         <i class="fa-solid fa-coins text-primary me-1"></i>
-                        <span class="text-dark fw-bold">Akumulasi Terbayar Jasa:</span>
-                        <small class="text-muted d-block" style="font-size: 11px;">Total seluruh pinjaman (periode belum tutup buku tahunan)</small>
+                        <span class="text-dark fw-bold">Akumulasi Terbayar Jasa (Tahun 2026):</span>
+                        <small class="text-muted d-block" style="font-size: 11px;">Total jasa tahun 2026 seluruh pinjaman (sebelum tutup buku tahunan)</small>
                     </div>
                     <span class="fs-5 fw-bold text-info">Rp {{ number_format($guru->terbayar_jasa, 0, ',', '.') }}</span>
                 </div>
