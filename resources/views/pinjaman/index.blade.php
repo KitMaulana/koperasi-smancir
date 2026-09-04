@@ -439,6 +439,15 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                <div class="alert alert-info py-2 px-3 mb-3 d-flex justify-content-between align-items-center shadow-sm" style="border-radius: 8px;">
+                    <div>
+                        <i class="fa-solid fa-coins text-primary me-1"></i>
+                        <span class="text-dark fw-bold">Akumulasi Terbayar Jasa:</span>
+                        <small class="text-muted d-block" style="font-size: 11px;">Total seluruh pinjaman (periode belum tutup buku tahunan)</small>
+                    </div>
+                    <span class="fs-5 fw-bold text-info">Rp {{ number_format($guru->terbayar_jasa, 0, ',', '.') }}</span>
+                </div>
+
                 @foreach($guru->pinjamans as $idx => $pinjamanItem)
                 <div class="mb-4">
                     <h6 class="fw-bold d-flex justify-content-between align-items-center bg-light p-2 rounded">

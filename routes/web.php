@@ -127,7 +127,9 @@ Route::middleware('auth')->group(function () {
         })->where('jenis_simpanan', 'sukarela')->where('jenis_transaksi', 'keluar')->sum('jumlah');
         $totalSimpananSukarelaGuru = $totalSimpananSukarelaGuruMasuk - $totalSimpananSukarelaGuruKeluar;
 
-        $totalPinjamanBerjalan = Pinjaman::where('status', 'berjalan')->sum('jumlah_pinjam');
+        $totalPinjamanBerjalan = Pinjaman::where('status', 'berjalan')
+            ->whereDoesntHave('topupPinjaman')
+            ->sum('jumlah_pinjam');
         $totalAntrianPinjaman = \App\Models\AntrianPinjaman::where('status', 'menunggu')->count();
         $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
 
@@ -287,6 +289,7 @@ Route::middleware('auth')->group(function () {
 
             $pinjamansAktif = Pinjaman::where('anggota_id', $user->anggota_id)
                 ->where('status', 'berjalan')
+                ->whereDoesntHave('topupPinjaman')
                 ->with('angsurans')
                 ->get();
             $guruSisaHutang = 0;

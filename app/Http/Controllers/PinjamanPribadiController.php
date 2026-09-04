@@ -23,12 +23,14 @@ class PinjamanPribadiController extends Controller
 
         $anggota = Anggota::findOrFail($user->anggota_id);
         
-        // Ambil pinjaman yang aktif untuk summary
+        // Ambil pinjaman yang aktif untuk summary (abaikan pinjaman lama yang sudah di-topup)
         $pinjamanAktif = Pinjaman::where('anggota_id', $anggota->id)
             ->where('status', 'berjalan')
+            ->whereDoesntHave('topupPinjaman')
             ->with(['angsurans' => function($q) {
                 $q->orderBy('waktu_bayar', 'asc')->orderBy('id', 'asc');
             }])
+            ->latest('id')
             ->first();
 
         // Ambil semua riwayat pinjaman terpaginasi

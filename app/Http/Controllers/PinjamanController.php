@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pinjaman;
 use App\Models\Anggota;
 use App\Models\Angsuran;
+use App\Models\AccountingPeriod;
 use App\Exports\ReportExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -30,16 +31,30 @@ class PinjamanController extends Controller
                 }
             ])->paginate($perPage)->appends($request->query());
 
+        // Ambil daftar tahun yang sudah dilakukan Tutup Buku Tahunan (month = 0 dan is_closed = true)
+        $closedYears = AccountingPeriod::where('month', 0)
+            ->where('is_closed', true)
+            ->pluck('year')
+            ->map(fn($y) => (int) $y)
+            ->toArray();
+
         foreach ($gurusp as $guru) {
-            $pinjaman = $guru->pinjamans->last();
+            $pinjaman = $guru->pinjamans->where('status', 'berjalan')->last() ?? $guru->pinjamans->last();
             if ($pinjaman) {
                 $guru->pinjaman_berjalan = $pinjaman;
                 $guru->terbayar_pokok = $pinjaman->angsurans->sum('pokok_angsuran');
-                $guru->terbayar_jasa = $pinjaman->angsurans->sum('bunga_jasa');
                 $guru->sisa_pinjaman = $pinjaman->jumlah_pinjam - $guru->terbayar_pokok;
             } else {
                 $guru->pinjaman_berjalan = null;
             }
+
+            // Kolom terbayar jasa terus menjumlahkan seluruh pinjaman anggota selama perhitungan belum tutup buku tahunan
+            $guru->terbayar_jasa = $guru->pinjamans->flatMap->angsurans
+                ->filter(function ($angsuran) use ($closedYears) {
+                    $year = (int) date('Y', strtotime($angsuran->waktu_bayar));
+                    return !in_array($year, $closedYears);
+                })
+                ->sum('bunga_jasa');
         }
 
         // Fetch all guru for the select modal (not limited by pagination)
@@ -49,7 +64,7 @@ class PinjamanController extends Controller
             }])->orderBy('id', 'asc');
         }])->get();
         foreach ($semuaGuru as $guru) {
-            $lastPinjaman = $guru->pinjamans->last();
+            $lastPinjaman = $guru->pinjamans->where('status', 'berjalan')->last() ?? $guru->pinjamans->last();
             $guru->pinjaman_berjalan = $lastPinjaman ?? null;
             if ($lastPinjaman && $lastPinjaman->status == 'berjalan') {
                 $guru->sisa_pokok_aktif = $lastPinjaman->jumlah_pinjam - $lastPinjaman->angsurans->sum('pokok_angsuran');
@@ -415,7 +430,10 @@ class PinjamanController extends Controller
             if ($pinjaman->jumlah_pinjam - $terbayarPokok <= 0) {
                 $pinjaman->update(['status' => 'lunas']);
             } else {
-                $pinjaman->update(['status' => 'berjalan']);
+                // Jangan ubah status pinjaman lama menjadi 'berjalan' jika sudah di-topup
+                if (!$pinjaman->topupPinjaman()->exists()) {
+                    $pinjaman->update(['status' => 'berjalan']);
+                }
             }
         });
 
@@ -500,9 +518,12 @@ class PinjamanController extends Controller
 
         // Check if pinjaman needs to be reverted to berjalan
         if ($pinjaman->status == 'lunas') {
-            $terbayarPokok = $pinjaman->angsurans()->sum('pokok_angsuran');
-            if ($pinjaman->jumlah_pinjam - $terbayarPokok > 0) {
-                $pinjaman->update(['status' => 'berjalan']);
+            // Jangan ubah status pinjaman lama menjadi 'berjalan' jika sudah di-topup
+            if (!$pinjaman->topupPinjaman()->exists()) {
+                $terbayarPokok = $pinjaman->angsurans()->sum('pokok_angsuran');
+                if ($pinjaman->jumlah_pinjam - $terbayarPokok > 0) {
+                    $pinjaman->update(['status' => 'berjalan']);
+                }
             }
         }
 
