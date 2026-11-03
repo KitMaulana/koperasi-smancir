@@ -137,7 +137,7 @@
         <div class="card bg-success text-white shadow-sm border-0 rounded-3 h-100">
             <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
                 <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.85;">Total Kas Masuk (Sirkulasi Fisik)</h6>
-                <h4 class="mb-0 fw-bold">Rp {{ number_format($totalMasuk, 0, ',', '.') }}</h4>
+                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">Rp {{ number_format($totalMasuk, 0, ',', '.') }}</h4>
                 <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Uang tunai/transfer masuk ke Kas</div>
             </div>
         </div>
@@ -146,7 +146,7 @@
         <div class="card bg-danger text-white shadow-sm border-0 rounded-3 h-100">
             <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
                 <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.85;">Total Kas Keluar</h6>
-                <h4 class="mb-0 fw-bold">Rp {{ number_format($totalKeluar, 0, ',', '.') }}</h4>
+                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">Rp {{ number_format($totalKeluar, 0, ',', '.') }}</h4>
                 <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Termasuk realisasi penggunaan dana</div>
             </div>
         </div>
@@ -155,7 +155,7 @@
         <div class="card text-white shadow-sm border-0 rounded-3 h-100" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);">
             <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
                 <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.9;">Total Akumulasi Kas (Saldo Transit)</h6>
-                <h4 class="mb-0 fw-bold">Rp {{ number_format($saldoTransit, 0, ',', '.') }}</h4>
+                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">{{ $saldoTransit < 0 ? '-Rp ' . number_format(abs($saldoTransit), 0, ',', '.') : 'Rp ' . number_format($saldoTransit, 0, ',', '.') }}</h4>
                 <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Seluruh fisik uang di Kas Utama (1.1.1)</div>
             </div>
         </div>
@@ -163,15 +163,15 @@
     <div class="col-md-3">
         <div class="card border-0 shadow-sm rounded-3 h-100" style="background: #f8fafc; border-left: 4px solid #0d9488 !important;">
             <div class="card-body p-3 d-flex flex-column justify-content-center">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="text-muted fw-bold text-uppercase" style="font-size: 10px;"><i class="fa-solid fa-Lock me-1 text-warning"></i>Dana Khusus di Kas:</span>
-                    <span class="fw-bold text-dark" style="font-size: 13px;">Rp {{ number_format($totalDanaKhususDiKas, 0, ',', '.') }}</span>
+                <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                    <span class="text-muted fw-bold text-uppercase" style="font-size: 10px;"><i class="fa-solid fa-lock me-1 text-warning"></i>Dana Khusus:</span>
+                    <span class="fw-bold text-dark text-nowrap" style="font-size: 12.5px;">Rp {{ number_format($totalDanaKhususDiKas, 0, ',', '.') }}</span>
                 </div>
                 <hr class="my-1 opacity-25">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="text-muted fw-bold text-uppercase" style="font-size: 10px;"><i class="fa-solid fa-wallet me-1 text-success"></i>Kas Bebas (Siap Pakai):</span>
-                    <span class="fw-bold {{ $kasOperasionalBebas >= 0 ? 'text-teal' : 'text-danger' }}" style="font-size: 13px; color: {{ $kasOperasionalBebas >= 0 ? '#0d9488' : '#dc3545' }};">
-                        Rp {{ number_format($kasOperasionalBebas, 0, ',', '.') }}
+                <div class="d-flex justify-content-between align-items-center gap-1">
+                    <span class="text-muted fw-bold text-uppercase" style="font-size: 10px;"><i class="fa-solid fa-wallet me-1 text-success"></i>Kas Bebas:</span>
+                    <span class="fw-bold text-nowrap {{ $kasOperasionalBebas >= 0 ? 'text-teal' : 'text-danger' }}" style="font-size: 12.5px; color: {{ $kasOperasionalBebas >= 0 ? '#0d9488' : '#dc3545' }};">
+                        {{ $kasOperasionalBebas < 0 ? '-Rp ' . number_format(abs($kasOperasionalBebas), 0, ',', '.') : 'Rp ' . number_format($kasOperasionalBebas, 0, ',', '.') }}
                     </span>
                 </div>
                 <div class="text-muted mt-1" style="font-size: 10px;">
@@ -213,25 +213,25 @@
             <div class="col-md-3">
                 <div class="bg-white rounded-3 p-2 border shadow-xs">
                     <div class="text-muted fw-bold text-uppercase" style="font-size: 10px;">Saldo Awal Tercatat</div>
-                    <div class="fw-bold text-dark fs-6">Rp {{ number_format($selectedAccountStats['saldo_awal'], 0, ',', '.') }}</div>
+                    <div class="fw-bold text-dark fs-6 text-nowrap">Rp {{ number_format($selectedAccountStats['saldo_awal'], 0, ',', '.') }}</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="bg-white rounded-3 p-2 border shadow-xs">
                     <div class="text-muted fw-bold text-uppercase" style="font-size: 10px;">Penggunaan (Keluar dari Kas)</div>
-                    <div class="fw-bold text-danger fs-6">Rp {{ number_format($selectedAccountStats['penggunaan'], 0, ',', '.') }}</div>
+                    <div class="fw-bold text-danger fs-6 text-nowrap">Rp {{ number_format($selectedAccountStats['penggunaan'], 0, ',', '.') }}</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="bg-white rounded-3 p-2 border shadow-xs">
                     <div class="text-muted fw-bold text-uppercase" style="font-size: 10px;">Penambahan / Alokasi SHU</div>
-                    <div class="fw-bold text-success fs-6">Rp {{ number_format($selectedAccountStats['alokasi_shu'], 0, ',', '.') }}</div>
+                    <div class="fw-bold text-success fs-6 text-nowrap">Rp {{ number_format($selectedAccountStats['alokasi_shu'], 0, ',', '.') }}</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="bg-white rounded-3 p-2 border border-primary">
                     <div class="text-primary fw-bold text-uppercase" style="font-size: 10px;">Saldo Akhir Mengendap di Kas</div>
-                    <div class="fw-bold text-primary fs-6">Rp {{ number_format($selectedAccountStats['saldo_akhir'], 0, ',', '.') }}</div>
+                    <div class="fw-bold text-primary fs-6 text-nowrap">Rp {{ number_format($selectedAccountStats['saldo_akhir'], 0, ',', '.') }}</div>
                 </div>
             </div>
         </div>
@@ -290,19 +290,19 @@
                                     &bull; {{ $fund['category'] === 'equity' ? 'Ekuitas / Cadangan' : 'Dana Alokasi SHU (Kewajiban)' }}
                                 </div>
                             </td>
-                            <td class="text-end fw-semibold">
+                            <td class="text-end fw-semibold text-nowrap">
                                 {{ $fund['saldo_awal'] > 0 ? 'Rp ' . number_format($fund['saldo_awal'], 0, ',', '.') : '-' }}
                             </td>
-                            <td class="text-end fw-semibold text-danger">
+                            <td class="text-end fw-semibold text-danger text-nowrap">
                                 {{ $fund['penggunaan'] > 0 ? 'Rp ' . number_format($fund['penggunaan'], 0, ',', '.') : '-' }}
                             </td>
-                            <td class="text-end fw-semibold text-success">
+                            <td class="text-end fw-semibold text-success text-nowrap">
                                 {{ $fund['alokasi_shu'] > 0 ? 'Rp ' . number_format($fund['alokasi_shu'], 0, ',', '.') : '-' }}
                             </td>
-                            <td class="text-end fw-bold {{ $fund['saldo_akhir'] >= 0 ? 'text-primary' : 'text-danger' }}" style="background-color: rgba(37, 99, 235, 0.04);">
+                            <td class="text-end fw-bold text-nowrap {{ $fund['saldo_akhir'] >= 0 ? 'text-primary' : 'text-danger' }}" style="background-color: rgba(37, 99, 235, 0.04);">
                                 Rp {{ number_format($fund['saldo_akhir'], 0, ',', '.') }}
                             </td>
-                            <td class="text-center">
+                            <td class="text-center text-nowrap">
                                 <div class="btn-group btn-group-sm">
                                     <a href="{{ route('dana-transit.index', ['account_id' => $fund['account_id']]) }}" class="btn btn-outline-primary fw-bold" title="Cek Riwayat Transaksi {{ $fund['name'] }}">
                                         <i class="fa-solid fa-magnifying-glass"></i> Cek
@@ -336,10 +336,10 @@
                     <tfoot class="table-light fw-bold">
                         <tr>
                             <td colspan="2" class="text-end">JUMLAH POS DANA KHUSUS DI DALAM KAS</td>
-                            <td class="text-end">Rp {{ number_format($specialFundSummary['totals']['saldo_awal'], 0, ',', '.') }}</td>
-                            <td class="text-end text-danger">Rp {{ number_format($specialFundSummary['totals']['penggunaan'], 0, ',', '.') }}</td>
-                            <td class="text-end text-success">Rp {{ number_format($specialFundSummary['totals']['alokasi_shu'], 0, ',', '.') }}</td>
-                            <td class="text-end text-primary fs-6">Rp {{ number_format($specialFundSummary['totals']['saldo_akhir'], 0, ',', '.') }}</td>
+                            <td class="text-end text-nowrap">Rp {{ number_format($specialFundSummary['totals']['saldo_awal'], 0, ',', '.') }}</td>
+                            <td class="text-end text-danger text-nowrap">Rp {{ number_format($specialFundSummary['totals']['penggunaan'], 0, ',', '.') }}</td>
+                            <td class="text-end text-success text-nowrap">Rp {{ number_format($specialFundSummary['totals']['alokasi_shu'], 0, ',', '.') }}</td>
+                            <td class="text-end text-primary fs-6 text-nowrap">Rp {{ number_format($specialFundSummary['totals']['saldo_akhir'], 0, ',', '.') }}</td>
                             <td></td>
                         </tr>
                     </tfoot>
@@ -401,29 +401,29 @@
                                 <span class="badge bg-secondary text-capitalize">{{ $transaksi->sumber }}</span>
                             @endif
                         </td>
-                        <td class="fw-bold {{ $transaksi->isNonCashAllocation() ? 'text-primary' : ($transaksi->jenis == 'masuk' ? 'text-success' : 'text-danger') }}">
+                        <td class="fw-bold text-nowrap {{ $transaksi->isNonCashAllocation() ? 'text-primary' : ($transaksi->jenis == 'masuk' ? 'text-success' : 'text-danger') }}">
                             @if($transaksi->exclude_mode === 'all')
-                                <span class="text-decoration-line-through text-muted" style="opacity: 0.7;">
+                                <span class="text-decoration-line-through text-muted text-nowrap" style="opacity: 0.7;">
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
                                 <span class="badge bg-danger text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Abaikan Semua</span>
                             @elseif($transaksi->isNonCashAllocation())
-                                <span>
+                                <span class="text-nowrap">
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
                                 <span class="badge bg-primary text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Pencatatan Dana (Tetap di Kas)</span>
                             @elseif($transaksi->exclude_mode === 'dashboard')
-                                <span>
+                                <span class="text-nowrap">
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
                                 <span class="badge bg-warning text-dark d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Abaikan Dashboard Saja</span>
                             @elseif($transaksi->exclude_mode === 'journal')
-                                <span>
+                                <span class="text-nowrap">
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
                                 <span class="badge bg-info text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Dashboard Saja (Tanpa Jurnal)</span>
                             @else
-                                Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                                <span class="text-nowrap">Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}</span>
                             @endif
                         </td>
                         <td>
