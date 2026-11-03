@@ -34,6 +34,11 @@
         <p class="text-secondary mb-0" style="font-size: 12px;">
             Periode: 1 Januari s/d @if(isset($selectedMonth) && $selectedMonth) 31 {{ [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'][$selectedMonth] }} @else 31 Desember @endif {{ $selectedYear }}
         </p>
+        <div class="mt-2">
+            <span class="badge bg-light text-secondary border" style="font-size: 11px; font-weight: 500;">
+                <i class="fa-solid fa-user-shield text-primary me-1"></i> Perhitungan Murni Anggota Koperasi (Akun Admin/Operator Dikecualikan)
+            </span>
+        </div>
     </div>
     <div class="card-body p-4 pt-1">
         <table class="table table-borderless mb-0">

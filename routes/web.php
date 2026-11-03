@@ -342,7 +342,9 @@ Route::middleware('auth')->group(function () {
             'totalKreditKasSeragam',
             'totalDebitKasModul',
             'totalKreditKasModul'
-        ));
+        ) + [
+            'adminExclusionSummary' => \App\Models\Anggota::getAdminOperatorSummary(),
+        ]);
     })->name('dashboard');
 
     Route::get('/profil', [\App\Http\Controllers\ProfileController::class, 'index'])->name('profil.index');
@@ -375,6 +377,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/anggota/{anggotum}', [AnggotaController::class, 'destroy'])->name('anggota.destroy');
     Route::post('/anggota/import', [AnggotaController::class, 'import'])->name('anggota.import');
     Route::patch('/anggota/{anggota}/toggle-status', [AnggotaController::class, 'toggleStatus'])->name('anggota.toggle_status');
+    Route::post('/anggota/{id}/unlink-operator', [AnggotaController::class, 'unlinkOperator'])->name('anggota.unlink_operator');
     Route::get('/anggota/template', [AnggotaController::class, 'template'])->name('anggota.template');
     Route::get('/anggota/export', [AnggotaController::class, 'exportExcel'])->name('anggota.export');
 
@@ -609,6 +612,12 @@ Route::middleware('auth')->group(function () {
         Route::put('/angsuran/{id}', [PinjamanController::class, 'updateAngsuran'])->name('pinjaman.angsuran.update');
         Route::delete('/angsuran/{id}', [PinjamanController::class, 'destroyAngsuran'])->name('pinjaman.angsuran.delete');
         Route::get('/pdf/{id}', [PinjamanController::class, 'pdf'])->name('pinjaman.pdf');
+    });
+
+    // Analisis & Prediksi Otomatis Simpan Pinjam
+    Route::prefix('analisis-ksp')->group(function () {
+        Route::get('/', [\App\Http\Controllers\AnalisisKspController::class, 'index'])->name('analisis-ksp.index');
+        Route::get('/export', [\App\Http\Controllers\AnalisisKspController::class, 'export'])->name('analisis-ksp.export');
     });
 
     // Surat Perintah Membayar (SPM)

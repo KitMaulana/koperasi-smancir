@@ -23,6 +23,21 @@ class Pinjaman extends Model
         'sisa_pokok_lama', 'jasa_lama', 'terbayar_pokok_lama', 'dana_cair'
     ];
 
+    protected static function booted()
+    {
+        // Kecualikan pinjaman milik akun Admin / Operator dari perhitungan akuntansi & piutang
+        static::addGlobalScope('exclude_admin_operator', function (\Illuminate\Database\Eloquent\Builder $builder) {
+            $excludedIds = \App\Models\Anggota::getAdminOperatorAnggotaIds();
+            if (!empty($excludedIds)) {
+                $table = $builder->getModel()->getTable();
+                $builder->where(function ($q) use ($table, $excludedIds) {
+                    $q->whereNull($table . '.anggota_id')
+                      ->orWhereNotIn($table . '.anggota_id', $excludedIds);
+                });
+            }
+        });
+    }
+
     public function anggota()
     {
         return $this->belongsTo(Anggota::class);

@@ -10,7 +10,8 @@ class AccountingService
 {
     private function generateReference($prefix)
     {
-        $lastJournal = AccountingJournal::where('reference_code', 'like', $prefix . '%')
+        $lastJournal = AccountingJournal::withoutGlobalScope('exclude_admin_operator')
+                        ->where('reference_code', 'like', $prefix . '%')
                         ->orderBy('id', 'desc')->first();
         if (!$lastJournal) {
             return $prefix . '-0001';
@@ -26,6 +27,10 @@ class AccountingService
 
     public function recordSimpanan($simpanan)
     {
+        if (\App\Models\Anggota::isAdminOperatorId($simpanan->anggota_id)) {
+            return; // Akun Admin / Operator dikecualikan dari perhitungan akuntansi
+        }
+
         $kasId = $this->getAccountId('1.1.1');
         
         $simpananAccountId = null;
@@ -79,6 +84,10 @@ class AccountingService
 
     public function recordPinjaman($pinjaman)
     {
+        if (\App\Models\Anggota::isAdminOperatorId($pinjaman->anggota_id)) {
+            return; // Akun Admin / Operator dikecualikan dari perhitungan akuntansi
+        }
+
         $kasId = $this->getAccountId('1.1.1');
         $piutangId = $this->getAccountId('1.1.2');
 
@@ -115,6 +124,10 @@ class AccountingService
      */
     public function recordPinjamanTopup($pinjaman, $danaCair, $sisaPokokLama)
     {
+        if (\App\Models\Anggota::isAdminOperatorId($pinjaman->anggota_id)) {
+            return; // Akun Admin / Operator dikecualikan dari perhitungan akuntansi
+        }
+
         $kasId = $this->getAccountId('1.1.1');
         $piutangId = $this->getAccountId('1.1.2');
 
@@ -150,13 +163,17 @@ class AccountingService
 
     public function recordAngsuran($angsuran)
     {
+        $pinjaman = $angsuran->pinjaman;
+        if ($pinjaman && \App\Models\Anggota::isAdminOperatorId($pinjaman->anggota_id)) {
+            return; // Akun Admin / Operator dikecualikan dari perhitungan akuntansi
+        }
+
         $kasId = $this->getAccountId('1.1.1');
         $piutangId = $this->getAccountId('1.1.2');
         $pendapatanId = $this->getAccountId('4.1.1');
 
         if (!$kasId || !$piutangId || !$pendapatanId) return;
 
-        $pinjaman = $angsuran->pinjaman;
         $desc = "Pembayaran Angsuran - " . $pinjaman->anggota->nama_anggota;
 
         $journal = AccountingJournal::create([
@@ -196,11 +213,12 @@ class AccountingService
 
     public function deleteJournal($sourceModel, $sourceId)
     {
-        $journals = AccountingJournal::where('source_model', $sourceModel)
+        $journals = AccountingJournal::withoutGlobalScope('exclude_admin_operator')
+                                     ->where('source_model', $sourceModel)
                                      ->where('source_id', $sourceId)
                                      ->get();
         foreach ($journals as $journal) {
-            $journal->details()->delete();
+            $journal->details()->withoutGlobalScope('exclude_admin_operator')->delete();
             $journal->delete();
         }
     }

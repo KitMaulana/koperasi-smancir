@@ -24,6 +24,9 @@
                     <div class="mt-2" style="font-size: 12px; opacity: 0.8;">
                         <i class="fa-solid fa-chalkboard-user me-1"></i> {{ $totalGuru }} Guru &nbsp;|&nbsp; <i class="fa-solid fa-user-graduate me-1"></i> {{ $totalSiswa }} Siswa
                     </div>
+                    <div class="mt-2 pt-2 border-top border-white border-opacity-25" style="font-size: 11px; opacity: 0.92;">
+                        <i class="fa-solid fa-user-shield me-1"></i> Tidak termasuk <strong>{{ $adminExclusionSummary['total_admin_users'] ?? 0 }} Akun Admin/Operator</strong> (Murni Operator Input Data)
+                    </div>
                 </div>
                 <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
                     <i class="fa-solid fa-users fa-2x text-white"></i>

@@ -41,12 +41,282 @@ class Anggota extends Model
      */
     public static $isSyncing = false;
 
+    /**
+     * Request-level cache for Admin / Operator Anggota IDs (excluded from member & accounting counts).
+     */
+    public static ?array $cachedAdminOperatorIds = null;
+
+    /**
+     * Request-level cache for DanaTransit IDs associated with Admin / Operator accounts.
+     */
+    public static ?array $cachedAdminOperatorDanaTransitIds = null;
+
+    /**
+     * Reset static caches when User or Anggota records change.
+     */
+    public static function clearAdminOperatorCache(): void
+    {
+        static::$cachedAdminOperatorIds = null;
+        static::$cachedAdminOperatorDanaTransitIds = null;
+    }
+
+    /**
+     * Ambil daftar ID anggota yang merupakan akun Admin / Operator (bukan anggota koperasi).
+     * Menggunakan DB::table agar bebas dari rekursi Eloquent Global Scope.
+     */
+    public static function getAdminOperatorAnggotaIds(bool $forceRefresh = false): array
+    {
+        if (static::$cachedAdminOperatorIds !== null && !$forceRefresh) {
+            return static::$cachedAdminOperatorIds;
+        }
+
+        try {
+            // 1. Anggota yang secara eksplisit memiliki kode ADM-* / ADMIN* atau nama ADMIN * / OPERATOR *
+            $explicitAdminAnggotaIds = \Illuminate\Support\Facades\DB::table('anggotas')
+                ->where(function ($q) {
+                    $q->where('kode_anggota', 'like', 'ADM-%')
+                      ->orWhere('kode_anggota', 'like', 'ADM_%')
+                      ->orWhere('kode_anggota', 'like', 'ADMIN%')
+                      ->orWhereRaw("UPPER(TRIM(nama_anggota)) LIKE 'ADMIN %'")
+                      ->orWhereRaw("UPPER(TRIM(nama_anggota)) = 'ADMIN'")
+                      ->orWhereRaw("UPPER(TRIM(nama_anggota)) LIKE 'OPERATOR %'")
+                      ->orWhereRaw("LOWER(jenis_anggota) = 'operator'")
+                      ->orWhereRaw("LOWER(jenis_anggota) LIKE 'admin%'");
+                })
+                ->pluck('id')
+                ->toArray();
+
+            // Auto-heal / sinkronisasi otomatis di hosting:
+            // Jika ada akun operator eksplisit (seperti ADM-001 s/d ADM-004) yang role di tabel users masih 'guru'/'siswa',
+            // otomatis sesuaikan role-nya menjadi 'admin' (Operator Sistem).
+            if (!empty($explicitAdminAnggotaIds)) {
+                \Illuminate\Support\Facades\DB::table('users')
+                    ->whereIn('anggota_id', $explicitAdminAnggotaIds)
+                    ->where('role', 'not like', 'admin%')
+                    ->update(['role' => 'admin']);
+            }
+
+            // 2. User dengan role 'admin%' yang terhubung ke tabel anggotas,
+            // HANYA dikecualikan jika anggota tersebut TIDAK memiliki transaksi simpanan/pinjaman aktif
+            // (sehingga guru anggota koperasi asli yang merangkap tugas admin unit tetap aman 100% data simpanan & pinjamannya).
+            $candidateUserAnggotaIds = \Illuminate\Support\Facades\DB::table('users')
+                ->whereNotNull('anggota_id')
+                ->where('role', 'like', 'admin%')
+                ->pluck('anggota_id')
+                ->toArray();
+
+            $pureOperatorFromUsers = [];
+            if (!empty($candidateUserAnggotaIds)) {
+                $anggotaWithSimpanan = \Illuminate\Support\Facades\DB::table('simpanans')
+                    ->whereIn('anggota_id', $candidateUserAnggotaIds)
+                    ->pluck('anggota_id')
+                    ->toArray();
+
+                $anggotaWithPinjaman = \Illuminate\Support\Facades\DB::table('pinjamans')
+                    ->whereIn('anggota_id', $candidateUserAnggotaIds)
+                    ->pluck('anggota_id')
+                    ->toArray();
+
+                $activeTransactingMemberIds = array_unique(array_merge($anggotaWithSimpanan, $anggotaWithPinjaman));
+                $pureOperatorFromUsers = array_diff($candidateUserAnggotaIds, $activeTransactingMemberIds);
+            }
+
+            static::$cachedAdminOperatorIds = array_values(
+                array_unique(array_map('intval', array_merge($explicitAdminAnggotaIds, $pureOperatorFromUsers)))
+            );
+        } catch (\Throwable $e) {
+            static::$cachedAdminOperatorIds = [];
+        }
+
+        return static::$cachedAdminOperatorIds;
+    }
+
+    /**
+     * Ambil daftar ID DanaTransit yang berasal dari transaksi akun Admin / Operator.
+     */
+    public static function getAdminOperatorDanaTransitIds(bool $forceRefresh = false): array
+    {
+        if (static::$cachedAdminOperatorDanaTransitIds !== null && !$forceRefresh) {
+            return static::$cachedAdminOperatorDanaTransitIds;
+        }
+
+        $excludedAnggotaIds = static::getAdminOperatorAnggotaIds($forceRefresh);
+        if (empty($excludedAnggotaIds)) {
+            static::$cachedAdminOperatorDanaTransitIds = [];
+            return [];
+        }
+
+        try {
+            $simpananIds = \Illuminate\Support\Facades\DB::table('simpanans')
+                ->whereIn('anggota_id', $excludedAnggotaIds)
+                ->pluck('id')
+                ->toArray();
+
+            $pinjamanIds = \Illuminate\Support\Facades\DB::table('pinjamans')
+                ->whereIn('anggota_id', $excludedAnggotaIds)
+                ->pluck('id')
+                ->toArray();
+
+            $angsuranIds = [];
+            if (!empty($pinjamanIds)) {
+                $angsuranIds = \Illuminate\Support\Facades\DB::table('angsurans')
+                    ->whereIn('pinjaman_id', $pinjamanIds)
+                    ->pluck('id')
+                    ->toArray();
+            }
+
+            $dtIds = [];
+            if (!empty($simpananIds)) {
+                $dtIds = array_merge($dtIds, \Illuminate\Support\Facades\DB::table('dana_transits')
+                    ->where('sumber', 'simpanan')
+                    ->whereIn('referensi_id', $simpananIds)
+                    ->pluck('id')
+                    ->toArray());
+            }
+            if (!empty($pinjamanIds)) {
+                $dtIds = array_merge($dtIds, \Illuminate\Support\Facades\DB::table('dana_transits')
+                    ->where('sumber', 'pinjaman')
+                    ->whereIn('referensi_id', $pinjamanIds)
+                    ->pluck('id')
+                    ->toArray());
+            }
+            if (!empty($angsuranIds)) {
+                $dtIds = array_merge($dtIds, \Illuminate\Support\Facades\DB::table('dana_transits')
+                    ->where('sumber', 'angsuran')
+                    ->whereIn('referensi_id', $angsuranIds)
+                    ->pluck('id')
+                    ->toArray());
+            }
+
+            static::$cachedAdminOperatorDanaTransitIds = array_values(array_unique(array_map('intval', $dtIds)));
+        } catch (\Throwable $e) {
+            static::$cachedAdminOperatorDanaTransitIds = [];
+        }
+
+        return static::$cachedAdminOperatorDanaTransitIds;
+    }
+
+    /**
+     * Cek apakah ID anggota tertentu merupakan akun Admin / Operator.
+     */
+    public static function isAdminOperatorId($anggotaId): bool
+    {
+        if (empty($anggotaId)) {
+            return false;
+        }
+        return in_array((int) $anggotaId, static::getAdminOperatorAnggotaIds(), true);
+    }
+
+    /**
+     * Cek apakah instance Anggota ini merupakan akun Admin / Operator.
+     */
+    public function isAdminOperator(): bool
+    {
+        return static::isAdminOperatorId($this->id);
+    }
+
+    /**
+     * Ringkasan statistik akun Admin / Operator yang dikecualikan dari perhitungan anggota & akuntansi.
+     */
+    public static function getAdminOperatorSummary(): array
+    {
+        $excludedIds = static::getAdminOperatorAnggotaIds();
+        $totalAdminUsers = \Illuminate\Support\Facades\DB::table('users')
+            ->where('role', 'like', 'admin%')
+            ->count();
+
+        $excludedSimpananCount = 0;
+        $excludedSimpananNominal = 0;
+        $excludedPinjamanCount = 0;
+        $excludedPinjamanNominal = 0;
+        $excludedJournalCount = 0;
+
+        if (!empty($excludedIds)) {
+            $excludedSimpananCount = \Illuminate\Support\Facades\DB::table('simpanans')
+                ->whereIn('anggota_id', $excludedIds)
+                ->count();
+            $masuk = \Illuminate\Support\Facades\DB::table('simpanans')
+                ->whereIn('anggota_id', $excludedIds)
+                ->where('jenis_transaksi', 'masuk')
+                ->sum('jumlah');
+            $keluar = \Illuminate\Support\Facades\DB::table('simpanans')
+                ->whereIn('anggota_id', $excludedIds)
+                ->where('jenis_transaksi', 'keluar')
+                ->sum('jumlah');
+            $excludedSimpananNominal = $masuk - $keluar;
+
+            $excludedPinjamanCount = \Illuminate\Support\Facades\DB::table('pinjamans')
+                ->whereIn('anggota_id', $excludedIds)
+                ->count();
+            $excludedPinjamanNominal = \Illuminate\Support\Facades\DB::table('pinjamans')
+                ->whereIn('anggota_id', $excludedIds)
+                ->sum('jumlah_pinjam');
+
+            $excludedJournalCount = \Illuminate\Support\Facades\DB::table('accounting_journals')
+                ->whereIn('anggota_id', $excludedIds)
+                ->count();
+        }
+
+        return [
+            'total_admin_users' => $totalAdminUsers,
+            'excluded_anggota_ids' => $excludedIds,
+            'excluded_anggota_count' => count($excludedIds),
+            'excluded_simpanan_count' => $excludedSimpananCount,
+            'excluded_simpanan_nominal' => $excludedSimpananNominal,
+            'excluded_pinjaman_count' => $excludedPinjamanCount,
+            'excluded_pinjaman_nominal' => $excludedPinjamanNominal,
+            'excluded_journal_count' => $excludedJournalCount,
+        ];
+    }
+
+    /**
+     * Scope untuk menyertakan juga data Admin / Operator jika diperlukan oleh manajemen sistem.
+     */
+    public function scopeWithAdminOperators($query)
+    {
+        return $query->withoutGlobalScope('exclude_admin_operator');
+    }
+
+    /**
+     * Scope khusus untuk hanya menampilkan baris Anggota yang terdeteksi sebagai Admin / Operator.
+     */
+    public function scopeOnlyAdminOperators($query)
+    {
+        $ids = static::getAdminOperatorAnggotaIds();
+        return $query->withoutGlobalScope('exclude_admin_operator')
+                     ->whereIn($this->getTable() . '.id', !empty($ids) ? $ids : [0]);
+    }
+
     protected static function booted()
     {
+        // Global Scope: Kecualikan akun Admin / Operator dari perhitungan jumlah anggota & daftar anggota koperasi
+        static::addGlobalScope('exclude_admin_operator', function (\Illuminate\Database\Eloquent\Builder $builder) {
+            $excludedIds = static::getAdminOperatorAnggotaIds();
+            if (!empty($excludedIds)) {
+                $builder->whereNotIn($builder->getModel()->getTable() . '.id', $excludedIds);
+            }
+        });
+
+        static::saved(function () {
+            static::clearAdminOperatorCache();
+        });
+
+        static::deleted(function () {
+            static::clearAdminOperatorCache();
+        });
+
         // When Anggota is created, automatically create a User account
         static::created(function ($anggota) {
+            static::clearAdminOperatorCache();
+
             // Generate a dummy email if none is provided, to ensure User creation doesn't fail
             $emailToUse = !empty($anggota->email) ? $anggota->email : strtolower(str_replace(' ', '', $anggota->kode_anggota)) . '@budiutama.koperasi';
+
+            // Determine role: if kode_anggota starts with ADM- or nama starts with ADMIN, set as admin operator
+            $isAutoAdmin = str_starts_with(strtoupper((string) $anggota->kode_anggota), 'ADM-')
+                || str_starts_with(strtoupper((string) $anggota->nama_anggota), 'ADMIN ')
+                || strtoupper((string) $anggota->nama_anggota) === 'ADMIN';
+            $roleToAssign = $isAutoAdmin ? 'admin' : $anggota->jenis_anggota;
 
             // Only create if we don't already have one with this email (to prevent unique constraint violation)
             if (!User::where('email', $emailToUse)->exists()) {
@@ -56,10 +326,11 @@ class Anggota extends Model
                     'email' => $emailToUse,
                     'password' => \Illuminate\Support\Facades\Hash::make($password),
                     'password_plain' => $password,
-                    'role' => $anggota->jenis_anggota,
+                    'role' => $roleToAssign,
                     'anggota_id' => $anggota->id,
                 ]);
             }
+            static::clearAdminOperatorCache();
         });
 
         // When Anggota is deleted, also delete the linked User account

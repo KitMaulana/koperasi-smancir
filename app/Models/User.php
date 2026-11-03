@@ -39,24 +39,36 @@ class User extends Authenticatable
 
     protected static function booted()
     {
+        static::saved(function () {
+            Anggota::clearAdminOperatorCache();
+        });
+
+        static::deleted(function () {
+            Anggota::clearAdminOperatorCache();
+        });
+
         // When User is deleted, also delete the linked Anggota
         static::deleting(function ($user) {
             if (Anggota::$isSyncing) return;
 
             Anggota::$isSyncing = true;
             if ($user->anggota_id) {
-                Anggota::where('id', $user->anggota_id)->delete();
+                Anggota::withoutGlobalScope('exclude_admin_operator')
+                    ->where('id', $user->anggota_id)
+                    ->delete();
             }
             Anggota::$isSyncing = false;
+            Anggota::clearAdminOperatorCache();
         });
 
         // When User is updated, sync changes to the linked Anggota
         static::updated(function ($user) {
+            Anggota::clearAdminOperatorCache();
             if (Anggota::$isSyncing) return;
             
             if ($user->anggota_id) {
                 Anggota::$isSyncing = true;
-                $anggota = Anggota::find($user->anggota_id);
+                $anggota = Anggota::withoutGlobalScope('exclude_admin_operator')->find($user->anggota_id);
                 if ($anggota) {
                     $anggota->nama_anggota = $user->name;
                     $anggota->email = $user->email;
@@ -65,13 +77,39 @@ class User extends Authenticatable
                     $anggota->save();
                 }
                 Anggota::$isSyncing = false;
+                Anggota::clearAdminOperatorCache();
             }
         });
     }
 
     public function anggota()
     {
-        return $this->belongsTo(Anggota::class);
+        return $this->belongsTo(Anggota::class)->withoutGlobalScope('exclude_admin_operator');
+    }
+
+    /**
+     * Apakah akun ini merupakan akun Operator / Admin (bukan anggota koperasi)
+     */
+    public function isOperatorAccount(): bool
+    {
+        return str_starts_with((string) $this->role, 'admin');
+    }
+
+    /**
+     * Label posisi pengguna yang ramah pengguna
+     */
+    public function getRoleLabelAttribute(): string
+    {
+        $map = [
+            'admin' => 'Super Admin (Operator Utama)',
+            'admin_ksp' => 'Admin KSP (Operator Simpan Pinjam)',
+            'admin_kopmart' => 'Admin Kopmart (Operator Toko)',
+            'admin_tabsis' => 'Admin Tabsis (Operator Tabungan Siswa)',
+            'admin_psas' => 'Admin PSAS (Operator PSAS)',
+            'guru' => 'Anggota Guru',
+            'siswa' => 'Anggota Siswa',
+        ];
+        return $map[$this->role] ?? strtoupper(str_replace('_', ' ', (string) $this->role));
     }
 
     /**

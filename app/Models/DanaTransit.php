@@ -34,6 +34,17 @@ class DanaTransit extends Model
         'exclude_calculation' => 'boolean',
     ];
 
+    protected static function booted()
+    {
+        // Kecualikan dana transit yang berasal dari transaksi akun Admin / Operator
+        static::addGlobalScope('exclude_admin_operator', function (\Illuminate\Database\Eloquent\Builder $builder) {
+            $excludedDtIds = \App\Models\Anggota::getAdminOperatorDanaTransitIds();
+            if (!empty($excludedDtIds)) {
+                $builder->whereNotIn($builder->getModel()->getTable() . '.id', $excludedDtIds);
+            }
+        });
+    }
+
     public function account()
     {
         return $this->belongsTo(AccountingAccount::class, 'accounting_account_id');

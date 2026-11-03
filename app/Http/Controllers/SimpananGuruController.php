@@ -93,6 +93,10 @@ class SimpananGuruController extends Controller
             'waktu_transaksi' => 'required|date'
         ]);
 
+        if (\App\Models\Anggota::isAdminOperatorId($request->anggota_id)) {
+            return back()->with('error', 'Transaksi ditolak: Akun Admin / Operator hanya berfungsi sebagai operator penginput data dan tidak dihitung sebagai anggota maupun akuntansi koperasi.');
+        }
+
         // Lock: prevent double submissions for the same member within 3 seconds
         $lockKey = 'lock_simpanan_guru_' . $request->anggota_id;
         if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, 3)) {

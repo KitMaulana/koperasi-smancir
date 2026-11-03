@@ -334,6 +334,18 @@
                         </li>
                     </ul>
                 </li>
+
+                <!-- Analisis Simpan Pinjam dengan Collapse -->
+                <li>
+                    <a href="#analisisKspSubmenu" data-bs-toggle="collapse" aria-expanded="false" class="dropdown-toggle {{ request()->is('analisis-ksp*') ? '' : 'collapsed' }}">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i> Analisis
+                    </a>
+                    <ul class="collapse list-unstyled {{ request()->is('analisis-ksp*') ? 'show' : '' }}" id="analisisKspSubmenu" style="padding-left: 20px;">
+                        <li class="{{ request()->is('analisis-ksp*') ? 'active' : '' }}">
+                            <a href="{{ route('analisis-ksp.index') }}" style="font-size: 13px; font-weight: 600;"><i class="fa-solid fa-circle text-muted" style="font-size: 8px;"></i> Analisis Otomatis</a>
+                        </li>
+                    </ul>
+                </li>
                 @endif
                 
                 @php $menuLanjutanHeaderPrinted = false; @endphp

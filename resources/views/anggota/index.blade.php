@@ -72,6 +72,24 @@
             </div>
         @endif
 
+        <div class="mx-3 mt-3 mb-1 alert alert-light border border-primary border-opacity-25 shadow-sm d-flex align-items-center justify-content-between py-2 px-3 rounded-3" style="background: linear-gradient(90deg, #f0f7ff 0%, #ffffff 100%); font-size: 13px;">
+            <div>
+                <i class="fa-solid fa-user-shield text-primary me-2"></i>
+                <strong>Proteksi Keanggotaan & Akuntansi Aktif:</strong>
+                Terdapat <strong>{{ $adminSummary['total_admin_users'] ?? 0 }} Akun Admin / Operator Sistem</strong> yang berfungsi khusus sebagai penginput data sehingga <strong>otomatis tidak dihitung</strong> dalam Jumlah Anggota maupun Perhitungan Akuntansi.
+            </div>
+            <a href="{{ route('users.index', ['role' => 'admin']) }}" class="btn btn-sm btn-outline-primary fw-semibold ms-2 text-nowrap" style="font-size: 12px;">
+                <i class="fa-solid fa-users-gear me-1"></i> Kelola Operator
+            </a>
+        </div>
+
+        @if(isset($statusFilter) && $statusFilter == 'operator')
+            <div class="mx-3 mt-2 mb-1 alert alert-warning border-0 shadow-sm py-2 px-3" style="font-size: 13px;">
+                <i class="fa-solid fa-circle-info me-1"></i>
+                <strong>Daftar Akun Operator / Admin (Dikecualikan):</strong> Data di bawah ini terdeteksi memiliki hak akses Admin / Operator pada sistem. Seluruh baris di tab ini <strong>dikecualikan secara otomatis</strong> dari Total Anggota Aktif, Simpanan, Pinjaman, dan Laporan Akuntansi. Anda dapat menekan tombol <strong>"Jadikan Operator Murni"</strong> untuk menghapusnya dari tabel anggota tanpa menghapus akun login pengguna.
+            </div>
+        @endif
+
         <div class="px-3 pt-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center border-bottom pb-2 gap-3">
             <ul class="nav nav-pills flex-grow-1" id="anggotaTab" role="tablist" style="border-bottom: none !important;">
                 <li class="nav-item">
@@ -84,6 +102,13 @@
                     <a class="nav-link fw-bold px-4 rounded-pill {{ (isset($statusFilter) && $statusFilter == 'nonaktif') ? 'active bg-secondary' : 'text-secondary' }}" 
                        href="{{ route('anggota.index', ['status_filter' => 'nonaktif', 'per_page' => $perPage, 'search' => request('search')]) }}">
                        <i class="fa-solid fa-user-large-slash me-1"></i> Mantan Anggota <span class="badge bg-light text-secondary ms-1">{{ $totalNonaktif ?? 0 }}</span>
+                    </a>
+                </li>
+                <li class="nav-item ms-2">
+                    <a class="nav-link fw-bold px-4 rounded-pill {{ (isset($statusFilter) && $statusFilter == 'operator') ? 'active bg-dark text-white' : 'text-secondary' }}" 
+                       href="{{ route('anggota.index', ['status_filter' => 'operator', 'per_page' => $perPage, 'search' => request('search')]) }}"
+                       title="Akun Admin/Operator yang tidak dihitung dalam jumlah anggota & akuntansi">
+                       <i class="fa-solid fa-user-shield me-1"></i> Akun Operator / Admin (Dikecualikan) <span class="badge {{ (isset($statusFilter) && $statusFilter == 'operator') ? 'bg-warning text-dark' : 'bg-light text-dark' }} ms-1">{{ $totalOperator ?? 0 }}</span>
                     </a>
                 </li>
             </ul>
@@ -143,7 +168,9 @@
                         <td>{{ $anggota->nama_anggota }}</td>
                         <td>{{ $anggota->jenis_kelamin }}</td>
                         <td>
-                            @if($anggota->jenis_anggota == 'guru')
+                            @if($anggota->isAdminOperator())
+                                <span class="badge bg-dark"><i class="fa-solid fa-user-shield me-1"></i>Operator ({{ $anggota->user->role ?? 'admin' }})</span>
+                            @elseif($anggota->jenis_anggota == 'guru')
                                 <span class="badge bg-info text-dark">Guru</span>
                             @else
                                 <span class="badge bg-secondary">Siswa</span>
@@ -152,7 +179,11 @@
                         <td><small>{{ Str::limit($anggota->alamat, 30) }}</small></td>
                         <td>{{ $anggota->no_hp }}</td>
                         <td>
-                            @if(strtolower($anggota->status) == 'aktif')
+                            @if($anggota->isAdminOperator())
+                                <span class="badge bg-warning bg-opacity-25 text-dark border border-warning">
+                                    <i class="fa-solid fa-ban text-danger me-1"></i>Dikecualikan (Non-Anggota & Non-Akuntansi)
+                                </span>
+                            @elseif(strtolower($anggota->status) == 'aktif')
                                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Aktif</span>
                             @else
                                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">{{ ucfirst($anggota->status) }}</span>
@@ -160,19 +191,28 @@
                         </td>
                         <td class="pe-4 text-center">
                             <div class="btn-group" role="group">
-                                <form action="{{ route('anggota.toggle_status', $anggota) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin {{ strtolower($anggota->status) == 'aktif' ? 'menonaktifkan anggota ini (menjadi mantan anggota)' : 'mengaktifkan kembali anggota ini' }}?');">
-                                    @csrf
-                                    @method('PATCH')
-                                    @if(strtolower($anggota->status) == 'aktif')
-                                        <button type="submit" class="btn btn-sm btn-outline-warning" title="Nonaktifkan (Jadikan Mantan)">
-                                            <i class="fa-solid fa-user-slash"></i>
+                                @if($anggota->isAdminOperator())
+                                    <form action="{{ route('anggota.unlink_operator', $anggota->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Jadikan akun ini Murni Operator? Data di tabel anggota akan dihapus namun akun login pengguna tetap aktif sebagai Admin/Operator.');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-dark me-1" title="Hapus dari Daftar Anggota (Akun Login Admin Tetap Aktif)">
+                                            <i class="fa-solid fa-user-gear me-1"></i> Jadikan Operator Murni
                                         </button>
-                                    @else
-                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Aktifkan Kembali">
-                                            <i class="fa-solid fa-user-check"></i>
-                                        </button>
-                                    @endif
-                                </form>
+                                    </form>
+                                @else
+                                    <form action="{{ route('anggota.toggle_status', $anggota) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin {{ strtolower($anggota->status) == 'aktif' ? 'menonaktifkan anggota ini (menjadi mantan anggota)' : 'mengaktifkan kembali anggota ini' }}?');">
+                                        @csrf
+                                        @method('PATCH')
+                                        @if(strtolower($anggota->status) == 'aktif')
+                                            <button type="submit" class="btn btn-sm btn-outline-warning" title="Nonaktifkan (Jadikan Mantan)">
+                                                <i class="fa-solid fa-user-slash"></i>
+                                            </button>
+                                        @else
+                                            <button type="submit" class="btn btn-sm btn-outline-success" title="Aktifkan Kembali">
+                                                <i class="fa-solid fa-user-check"></i>
+                                            </button>
+                                        @endif
+                                    </form>
+                                @endif
                                 <a href="{{ route('anggota.edit', $anggota) }}" class="btn btn-sm btn-outline-primary" title="Edit">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="bi bi-pencil-square" viewBox="0 0 16 16">
                                       <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/>

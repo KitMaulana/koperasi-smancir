@@ -28,8 +28,12 @@ class UserController extends Controller
             });
         }
 
-        $users = $query->paginate(10)->withQueryString();
-        return view('users.index', compact('users'));
+        $users = $query->with('anggota')->paginate(10)->withQueryString();
+        $totalOperatorUsers = User::where('role', 'like', 'admin%')->count();
+        $totalMemberUsers = User::whereIn('role', ['guru', 'siswa'])->count();
+        $adminSummary = Anggota::getAdminOperatorSummary();
+
+        return view('users.index', compact('users', 'totalOperatorUsers', 'totalMemberUsers', 'adminSummary'));
     }
 
     public function create()
@@ -46,7 +50,7 @@ class UserController extends Controller
             'password' => 'required|string|min:6|confirmed',
         ]);
 
-        User::create([
+        $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'role' => $request->role,
@@ -54,7 +58,12 @@ class UserController extends Controller
             'password_plain' => $request->password,
         ]);
 
-        return redirect()->route('users.index')->with('success', 'Pengguna berhasil ditambahkan.');
+        $msg = 'Pengguna berhasil ditambahkan.';
+        if ($user->isOperatorAccount()) {
+            $msg = 'Akun Operator (' . $user->role_label . ') berhasil ditambahkan. Akun ini hanya berfungsi sebagai penginput data dan otomatis dikecualikan dari jumlah anggota & perhitungan akuntansi.';
+        }
+
+        return redirect()->route('users.index')->with('success', $msg);
     }
 
     public function edit(User $user)
@@ -89,7 +98,12 @@ class UserController extends Controller
 
         $user->update($data);
 
-        return redirect()->route('users.index')->with('success', 'Pengguna berhasil diperbarui.');
+        $msg = 'Pengguna berhasil diperbarui.';
+        if ($user->isOperatorAccount()) {
+            $msg = 'Akun "' . $user->name . '" diperbarui sebagai Operator Sistem (' . $user->role_label . '). Akun ini otomatis dikecualikan dari perhitungan jumlah anggota dan laporan akuntansi.';
+        }
+
+        return redirect()->route('users.index')->with('success', $msg);
     }
 
     public function destroy(User $user)

@@ -21,6 +21,45 @@
     </div>
 @endif
 
+<div class="row g-3 mb-3">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-3 h-100" style="background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: white;">
+            <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="text-uppercase fw-bold" style="font-size: 11px; letter-spacing: 0.5px; opacity: 0.85;">
+                        <i class="fa-solid fa-user-shield me-1"></i> Akun Operator Sistem (Admin)
+                    </div>
+                    <h4 class="fw-bold mb-1 mt-1">{{ $totalOperatorUsers ?? 0 }} <span style="font-size: 13px; font-weight: normal; opacity: 0.85;">Akun Operator</span></h4>
+                    <div style="font-size: 12px; opacity: 0.9;">
+                        Fungsi murni menginput & mengelola data — <strong>Tidak dihitung</strong> dalam Jumlah Anggota & Perhitungan Akuntansi.
+                    </div>
+                </div>
+                <div class="bg-white bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center ms-3" style="width: 48px; height: 48px; min-width: 48px;">
+                    <i class="fa-solid fa-user-gear fs-4 text-warning"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-3 h-100" style="background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%); color: white;">
+            <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="text-uppercase fw-bold" style="font-size: 11px; letter-spacing: 0.5px; opacity: 0.85;">
+                        <i class="fa-solid fa-users me-1"></i> Akun Anggota Koperasi (Guru & Siswa)
+                    </div>
+                    <h4 class="fw-bold mb-1 mt-1">{{ $totalMemberUsers ?? 0 }} <span style="font-size: 13px; font-weight: normal; opacity: 0.85;">Akun Anggota</span></h4>
+                    <div style="font-size: 12px; opacity: 0.9;">
+                        Anggota resmi koperasi — <strong>Dihitung penuh</strong> dalam Jumlah Anggota, Simpan Pinjam & Laporan Akuntansi.
+                    </div>
+                </div>
+                <div class="bg-white bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center ms-3" style="width: 48px; height: 48px; min-width: 48px;">
+                    <i class="fa-solid fa-id-card fs-4 text-white"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="card shadow-sm border-0 rounded-3">
     <div class="card-body">
         
@@ -57,9 +96,10 @@
                 <thead class="table-light">
                     <tr>
                         <th width="5%">NO</th>
-                        <th width="40%">PENGGUNA</th>
-                        <th width="25%">POSISI</th>
-                        <th width="30%">AKSI</th>
+                        <th width="30%">PENGGUNA</th>
+                        <th width="20%">POSISI / ROLE</th>
+                        <th width="25%">STATUS ANGGOTA & AKUNTANSI</th>
+                        <th width="20%">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -68,8 +108,8 @@
                         <td>{{ $users->firstItem() + $index }}</td>
                         <td>
                             <div class="d-flex align-items-center gap-3">
-                                <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; min-width: 40px;">
-                                    <i class="fa-solid fa-user"></i>
+                                <div class="{{ $user->isOperatorAccount() ? 'bg-dark' : 'bg-primary' }} text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; min-width: 40px;">
+                                    <i class="fa-solid {{ $user->isOperatorAccount() ? 'fa-user-shield' : 'fa-user' }}"></i>
                                 </div>
                                 <div>
                                     <div class="fw-bold">{{ $user->name }}</div>
@@ -78,7 +118,25 @@
                             </div>
                         </td>
                         <td class="text-uppercase fw-bold" style="font-size: 12px; color: #555;">
-                            {{ str_replace('_', ' ', $user->role) }}
+                            <div>{{ str_replace('_', ' ', $user->role) }}</div>
+                            <div class="text-muted fw-normal text-capitalize" style="font-size: 11px;">{{ $user->role_label }}</div>
+                        </td>
+                        <td>
+                            @if($user->isOperatorAccount())
+                                <span class="badge bg-dark mb-1">
+                                    <i class="fa-solid fa-user-gear me-1 text-warning"></i>OPERATOR SISTEM (NON-ANGGOTA)
+                                </span>
+                                <div style="font-size: 11px;" class="text-muted">
+                                    <i class="fa-solid fa-shield-halved text-primary me-1"></i>Dikecualikan dari Jumlah Anggota & Akuntansi
+                                </div>
+                            @else
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 mb-1">
+                                    <i class="fa-solid fa-id-card me-1"></i>ANGGOTA KOPERASI
+                                </span>
+                                <div style="font-size: 11px;" class="text-success">
+                                    <i class="fa-solid fa-check-circle me-1"></i>Dihitung dalam Anggota & Akuntansi
+                                </div>
+                            @endif
                         </td>
                         <td>
                             <a href="{{ route('users.edit', $user->id) }}" class="btn btn-warning btn-sm text-white px-3" style="font-weight: 600; border-radius: 6px;">
@@ -95,7 +153,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="4" class="text-center py-4">Belum ada data pengguna.</td>
+                        <td colspan="5" class="text-center py-4">Belum ada data pengguna.</td>
                     </tr>
                     @endforelse
                 </tbody>

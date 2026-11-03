@@ -21,16 +21,20 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold" style="font-size: 14px;">Posisi</label>
-                    <select name="role" class="form-select @error('role') is-invalid @enderror" required>
-                        <option value="admin" {{ old('role', $user->role) == 'admin' ? 'selected' : '' }}>Admin (Super)</option>
-                        <option value="admin_ksp" {{ old('role', $user->role) == 'admin_ksp' ? 'selected' : '' }}>Admin KSP</option>
-                        <option value="admin_kopmart" {{ old('role', $user->role) == 'admin_kopmart' ? 'selected' : '' }}>Admin Kopmart</option>
-                        <option value="admin_tabsis" {{ old('role', $user->role) == 'admin_tabsis' ? 'selected' : '' }}>Admin Tabsis</option>
-                        <option value="admin_psas" {{ old('role', $user->role) == 'admin_psas' ? 'selected' : '' }}>Admin PSAS</option>
-                        <option value="guru" {{ old('role', $user->role) == 'guru' ? 'selected' : '' }}>Guru</option>
-                        <option value="siswa" {{ old('role', $user->role) == 'siswa' ? 'selected' : '' }}>Siswa</option>
+                    <select name="role" id="roleSelect" class="form-select @error('role') is-invalid @enderror" required>
+                        <option value="admin" {{ old('role', $user->role) == 'admin' ? 'selected' : '' }}>Admin (Super) — Operator Sistem</option>
+                        <option value="admin_ksp" {{ old('role', $user->role) == 'admin_ksp' ? 'selected' : '' }}>Admin KSP — Operator Simpan Pinjam</option>
+                        <option value="admin_kopmart" {{ old('role', $user->role) == 'admin_kopmart' ? 'selected' : '' }}>Admin Kopmart — Operator Toko</option>
+                        <option value="admin_tabsis" {{ old('role', $user->role) == 'admin_tabsis' ? 'selected' : '' }}>Admin Tabsis — Operator Tabungan Siswa</option>
+                        <option value="admin_psas" {{ old('role', $user->role) == 'admin_psas' ? 'selected' : '' }}>Admin PSAS — Operator PSAS</option>
+                        <option value="guru" {{ old('role', $user->role) == 'guru' ? 'selected' : '' }}>Guru — Anggota Koperasi</option>
+                        <option value="siswa" {{ old('role', $user->role) == 'siswa' ? 'selected' : '' }}>Siswa — Anggota Koperasi</option>
                     </select>
                     @error('role') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    <div id="roleNotice" class="mt-2 p-2 rounded-2 border" style="font-size: 12px; background-color: #f8fafc;">
+                        <i class="fa-solid fa-user-shield text-primary me-1"></i>
+                        <strong>Info Sistem:</strong> Akun dengan posisi <b>Admin</b> hanya berfungsi sebagai <b>Operator Penginput Data</b> (bukan anggota koperasi) dan otomatis dikecualikan dari perhitungan Jumlah Anggota & Laporan Akuntansi.
+                    </div>
                 </div>
             </div>
 

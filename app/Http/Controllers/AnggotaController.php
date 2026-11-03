@@ -15,12 +15,16 @@ class AnggotaController extends Controller
         $perPage = request('per_page', 10);
         $statusFilter = request('status_filter', 'aktif'); // default aktif
         $search = request('search');
-        
-        $query = Anggota::query();
-        if ($statusFilter == 'aktif') {
-            $query->whereRaw("LOWER(status) = 'aktif'");
-        } elseif ($statusFilter == 'nonaktif') {
-            $query->whereRaw("LOWER(status) != 'aktif'");
+
+        if ($statusFilter == 'operator') {
+            $query = Anggota::onlyAdminOperators()->with('user');
+        } else {
+            $query = Anggota::with('user');
+            if ($statusFilter == 'aktif') {
+                $query->whereRaw("LOWER(status) = 'aktif'");
+            } elseif ($statusFilter == 'nonaktif') {
+                $query->whereRaw("LOWER(status) != 'aktif'");
+            }
         }
 
         if ($search) {
@@ -30,8 +34,18 @@ class AnggotaController extends Controller
         $anggotas = $query->paginate($perPage)->withQueryString();
         $totalAktif = Anggota::whereRaw("LOWER(status) = 'aktif'")->count();
         $totalNonaktif = Anggota::whereRaw("LOWER(status) != 'aktif'")->count();
+        $adminSummary = Anggota::getAdminOperatorSummary();
+        $totalOperator = $adminSummary['excluded_anggota_count'];
 
-        return view('anggota.index', compact('anggotas', 'perPage', 'statusFilter', 'totalAktif', 'totalNonaktif'));
+        return view('anggota.index', compact(
+            'anggotas',
+            'perPage',
+            'statusFilter',
+            'totalAktif',
+            'totalNonaktif',
+            'totalOperator',
+            'adminSummary'
+        ));
     }
     public function create()
     {
@@ -59,7 +73,41 @@ class AnggotaController extends Controller
         $anggota->customPassword = $request->password;
         $anggota->save();
 
+        if ($anggota->isAdminOperator()) {
+            return redirect()->route('anggota.index', ['status_filter' => 'operator'])
+                ->with('warning', 'Perhatian: Data ini terdeteksi sebagai Akun Admin / Operator Sistem sehingga otomatis dikecualikan dari perhitungan Jumlah Anggota dan Akuntansi.');
+        }
+
         return redirect()->route('anggota.index')->with('success', 'Data Anggota berhasil ditambahkan!');
+    }
+
+    /**
+     * Pisahkan akun Admin / Operator dari tabel anggota (jadikan murni akun login operator)
+     * tanpa menghapus akun User login-nya.
+     */
+    public function unlinkOperator($id)
+    {
+        $anggota = Anggota::withoutGlobalScope('exclude_admin_operator')->findOrFail($id);
+
+        if (!$anggota->isAdminOperator()) {
+            return back()->with('error', 'Aksi ditolak: Data ini adalah anggota koperasi aktif, bukan akun operator.');
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($anggota) {
+            // Putuskan tautan anggota_id pada tabel users agar akun login tetap aman sebagai Operator murni
+            \Illuminate\Support\Facades\DB::table('users')
+                ->where('anggota_id', $anggota->id)
+                ->update(['anggota_id' => null]);
+
+            // Hapus data anggota tanpa memicu penghapusan User
+            Anggota::$isSyncing = true;
+            $anggota->delete();
+            Anggota::$isSyncing = false;
+            Anggota::clearAdminOperatorCache();
+        });
+
+        return redirect()->route('anggota.index', ['status_filter' => 'aktif'])
+            ->with('success', 'Akun "' . $anggota->nama_anggota . '" berhasil dijadikan Operator Murni (dihapus dari daftar anggota tanpa menghapus akun login pengguna).');
     }
 
     public function edit(Anggota $anggotum)
