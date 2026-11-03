@@ -115,7 +115,7 @@ class AnalisisKspController extends Controller
             if ($startDate->gt($endDate)) {
                 [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
             }
-            $diffDays = max(1, $startDate->diffInDays($endDate) + 1);
+            $diffDays = max(1, (int) round($startDate->copy()->startOfDay()->diffInDays($endDate->copy()->startOfDay())) + 1);
             $effectiveMonths = max(0.25, round($diffDays / 30.4375, 2));
             $periodLabel = $startDate->translatedFormat('d M Y') . ' s/d ' . $endDate->translatedFormat('d M Y') . " ({$diffDays} Hari)";
             $periodShortLabel = $startDate->format('Ymd') . '-' . $endDate->format('Ymd');
@@ -899,7 +899,7 @@ class AnalisisKspController extends Controller
         }
 
         // Mingguan or Custom Range
-        $totalDays = max(1, $startDate->diffInDays($endDate) + 1);
+        $totalDays = max(1, (int) round($startDate->copy()->startOfDay()->diffInDays($endDate->copy()->startOfDay())) + 1);
         if ($totalDays <= 14) {
             $cursor = $startDate->copy();
             $dailyFactor = (0.25 / max(1, $totalDays));
@@ -975,7 +975,7 @@ class AnalisisKspController extends Controller
         while ($cursor->lte($endDate)) {
             $mStart = $cursor->copy()->startOfMonth()->max($startDate)->startOfDay();
             $mEnd = $cursor->copy()->endOfMonth()->min($endDate)->endOfDay();
-            $daysInChunk = max(1, $mStart->diffInDays($mEnd) + 1);
+            $daysInChunk = max(1, (int) round($mStart->copy()->startOfDay()->diffInDays($mEnd->copy()->startOfDay())) + 1);
             $chunkFactor = min(1.0, $daysInChunk / $cursor->daysInMonth);
 
             $angM = $angsurans->filter(fn($a) => Carbon::parse($a->waktu_bayar)->between($mStart, $mEnd));
