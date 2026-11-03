@@ -134,14 +134,18 @@ Route::middleware('auth')->group(function () {
         $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
 
         $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')
-            ->whereNotIn('exclude_mode', ['dashboard', 'all'])
+            ->whereNotIn('exclude_mode', ['dashboard', 'all', 'alokasi_dana'])
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu'])
             ->where('exclude_calculation', false)
             ->sum('jumlah');
         $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')
-            ->whereNotIn('exclude_mode', ['dashboard', 'all'])
+            ->whereNotIn('exclude_mode', ['dashboard', 'all', 'alokasi_dana'])
             ->where('exclude_calculation', false)
             ->sum('jumlah');
         $saldoTransit = $transitMasuk - $transitKeluar;
+        $specialFundDashboard = \App\Models\DanaTransit::getSpecialFundSummary();
+        $totalDanaKhususDashboard = $specialFundDashboard['totals']['saldo_akhir'] ?? 0;
+        $kasBebasDashboard = $saldoTransit - $totalDanaKhususDashboard;
 
         $kopmartDebit = \App\Models\KopmartTransaction::sum('debit');
         $kopmartKredit = \App\Models\KopmartTransaction::sum('kredit');
@@ -344,6 +348,8 @@ Route::middleware('auth')->group(function () {
             'totalKreditKasModul'
         ) + [
             'adminExclusionSummary' => \App\Models\Anggota::getAdminOperatorSummary(),
+            'totalDanaKhususDashboard' => $totalDanaKhususDashboard,
+            'kasBebasDashboard' => $kasBebasDashboard,
         ]);
     })->name('dashboard');
 

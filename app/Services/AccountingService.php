@@ -229,12 +229,64 @@ class AccountingService
             return; // Skip journal entry for transactions excluded from calculation
         }
 
-        $kasId = $this->getAccountId('1.1.1');
         $opposingAccountId = $danaTransit->accounting_account_id;
+        if (!$opposingAccountId) return;
 
-        if (!$kasId || !$opposingAccountId) return;
+        // Jika ini adalah Pencatatan Alokasi Dana Khusus di Dalam Kas (Saldo Awal Dana / Alokasi SHU Desember)
+        // Uang fisiknya sudah berada di dalam Kas Utama, sehingga TIDAK mendebit 1.1.1 Kas Utama (agar Kas tidak ganda),
+        // melainkan mendebit akun 3.1.5 Alokasi Pembagian SHU dan mengkredit Akun Pos Dana Khusus (misal 2.1.5 Dana Pendidikan).
+        if (method_exists($danaTransit, 'isNonCashAllocation') && $danaTransit->isNonCashAllocation()) {
+            \App\Models\DanaTransit::ensureSpecialFundAccounts();
+            $contraAllocationId = $this->getAccountId(\App\Models\DanaTransit::CONTRA_ALLOCATION_ACCOUNT['code']);
+            if (!$contraAllocationId) return;
 
-        $desc = "Dana Transit (" . ucfirst($danaTransit->jenis) . ") - " . $danaTransit->keterangan;
+            $labelSumber = $danaTransit->sumber === 'alokasi_awal' ? 'Alokasi Saldo Awal Dana' : 'Alokasi SHU Dana Khusus';
+            $desc = $labelSumber . " (Di Dalam Kas) - " . $danaTransit->keterangan;
+
+            $journal = AccountingJournal::create([
+                'transaction_date' => $danaTransit->waktu_transaksi,
+                'reference_code' => $this->generateReference('JU'),
+                'description' => $desc,
+                'source_model' => 'DanaTransit',
+                'source_id' => $danaTransit->id,
+                'anggota_id' => null,
+            ]);
+
+            if ($danaTransit->jenis == 'masuk') {
+                // Debit Alokasi Pembagian SHU (3.1.5), Kredit Pos Dana Khusus (misal 2.1.5 Dana Pendidikan)
+                $journal->details()->create([
+                    'accounting_account_id' => $contraAllocationId,
+                    'debit' => $danaTransit->jumlah,
+                    'credit' => 0
+                ]);
+                $journal->details()->create([
+                    'accounting_account_id' => $opposingAccountId,
+                    'debit' => 0,
+                    'credit' => $danaTransit->jumlah
+                ]);
+            } else {
+                // Koreksi pengurangan alokasi non-kas
+                $journal->details()->create([
+                    'accounting_account_id' => $opposingAccountId,
+                    'debit' => $danaTransit->jumlah,
+                    'credit' => 0
+                ]);
+                $journal->details()->create([
+                    'accounting_account_id' => $contraAllocationId,
+                    'debit' => 0,
+                    'credit' => $danaTransit->jumlah
+                ]);
+            }
+            return;
+        }
+
+        $kasId = $this->getAccountId('1.1.1');
+        if (!$kasId) return;
+
+        $prefixDesc = $danaTransit->sumber === 'penggunaan_dana'
+            ? "Penggunaan Dana Khusus - "
+            : "Dana Transit (" . ucfirst($danaTransit->jenis) . ") - ";
+        $desc = $prefixDesc . $danaTransit->keterangan;
 
         $journal = AccountingJournal::create([
             'transaction_date' => $danaTransit->waktu_transaksi,
@@ -246,7 +298,7 @@ class AccountingService
         ]);
 
         if ($danaTransit->jenis == 'masuk') {
-            // Debit Kas, Kredit Opposing Account (e.g. Pendapatan)
+            // Debit Kas, Kredit Opposing Account (e.g. Pendapatan / Pos Dana)
             $journal->details()->create([
                 'accounting_account_id' => $kasId,
                 'debit' => $danaTransit->jumlah,
@@ -258,7 +310,7 @@ class AccountingService
                 'credit' => $danaTransit->jumlah
             ]);
         } else {
-            // Debit Opposing Account (e.g. Beban), Kredit Kas
+            // Debit Opposing Account (e.g. Beban / Pos Dana Pendidikan saat digunakan), Kredit Kas
             $journal->details()->create([
                 'accounting_account_id' => $opposingAccountId,
                 'debit' => $danaTransit->jumlah,

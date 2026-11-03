@@ -9,9 +9,15 @@ class DanaTransitController extends Controller
 {
     public function index(Request $request)
     {
+        DanaTransit::ensureSpecialFundAccounts();
+
         $perPage = $request->input('per_page', 10);
         $filter = $request->input('filter', 'semua');
         $statusHitung = $request->input('status_hitung', 'semua');
+        $accountFilter = $request->input('account_id', 'semua');
+        $fundYear = $request->filled('fund_year') && $request->input('fund_year') !== 'semua'
+            ? (int) $request->input('fund_year')
+            : null;
         $search = $request->input('search');
         $periode = $request->input('periode', 'semua');
         $startDate = $request->input('start_date');
@@ -26,8 +32,6 @@ class DanaTransitController extends Controller
             $endDate = now()->endOfWeek()->toDateTimeString();
         } elseif ($periode === 'bulan_ini') {
             $startDate = now()->startOfMonth()->toDateTimeString();
-            $endDate = now()->endOfDay()->toDateTimeString(); // If filtering this month, we search up to today/now
-            // Wait, to cover the whole month properly:
             $endDate = now()->endOfMonth()->toDateTimeString();
         } elseif ($periode === 'tahun_ini') {
             $startDate = now()->startOfYear()->toDateTimeString();
@@ -40,70 +44,79 @@ class DanaTransitController extends Controller
                 $endDate = \Carbon\Carbon::parse($endDate)->endOfDay()->toDateTimeString();
             }
         } else {
-            // For 'semua' or invalid period, ignore quick date bounds unless custom is set
             $startDate = null;
             $endDate = null;
         }
 
-        $query = DanaTransit::with('account');
+        $specialFundCodes = array_keys(DanaTransit::SPECIAL_FUND_ACCOUNTS);
+        $specialFundAccountIds = \App\Models\AccountingAccount::whereIn('code', $specialFundCodes)->pluck('id')->toArray();
 
+        $applyCommonFilters = function ($q) use ($statusHitung, $accountFilter, $specialFundAccountIds, $search, $startDate, $endDate) {
+            if ($statusHitung === 'dihitung' || $statusHitung === 'none') {
+                $q->where('exclude_mode', 'none');
+            } elseif ($statusHitung === 'alokasi_dana') {
+                $q->where(function ($sq) {
+                    $sq->where('exclude_mode', 'alokasi_dana')
+                       ->orWhereIn('sumber', ['alokasi_awal', 'alokasi_shu']);
+                });
+            } elseif ($statusHitung === 'diabaikan' || $statusHitung === 'all') {
+                $q->where('exclude_mode', 'all');
+            } elseif ($statusHitung === 'dashboard') {
+                $q->where('exclude_mode', 'dashboard');
+            } elseif ($statusHitung === 'journal') {
+                $q->where('exclude_mode', 'journal');
+            }
+
+            if ($accountFilter === 'pos_dana_khusus') {
+                $q->whereIn('accounting_account_id', $specialFundAccountIds);
+            } elseif (is_numeric($accountFilter)) {
+                $q->where('accounting_account_id', (int) $accountFilter);
+            }
+
+            if ($search) {
+                $q->where('keterangan', 'like', '%' . $search . '%');
+            }
+
+            if ($startDate) {
+                $q->where('waktu_transaksi', '>=', $startDate);
+            }
+            if ($endDate) {
+                $q->where('waktu_transaksi', '<=', $endDate);
+            }
+        };
+
+        $query = DanaTransit::with('account');
         if ($filter && $filter !== 'semua') {
             $query->where('jenis', $filter);
         }
-
-        if ($statusHitung === 'dihitung' || $statusHitung === 'none') {
-            $query->where('exclude_mode', 'none');
-        } elseif ($statusHitung === 'diabaikan' || $statusHitung === 'all') {
-            $query->where('exclude_mode', 'all');
-        } elseif ($statusHitung === 'dashboard') {
-            $query->where('exclude_mode', 'dashboard');
-        } elseif ($statusHitung === 'journal') {
-            $query->where('exclude_mode', 'journal');
-        }
-
-        if ($search) {
-            $query->where('keterangan', 'like', '%' . $search . '%');
-        }
-
-        if ($startDate) {
-            $query->where('waktu_transaksi', '>=', $startDate);
-        }
-        if ($endDate) {
-            $query->where('waktu_transaksi', '<=', $endDate);
-        }
+        $applyCommonFilters($query);
 
         $transaksis = $query->orderBy('waktu_transaksi', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate($perPage)
             ->appends($request->query());
 
-        // Totals query matches same search, status, and date filters, but NOT the 'jenis' filter.
+        // Totals query for physical cash circulation
         $totalsQuery = DanaTransit::query();
+        $applyCommonFilters($totalsQuery);
 
-        if ($statusHitung === 'dihitung' || $statusHitung === 'none') {
-            $totalsQuery->where('exclude_mode', 'none');
-        } elseif ($statusHitung === 'diabaikan' || $statusHitung === 'all') {
-            $totalsQuery->where('exclude_mode', 'all');
-        } elseif ($statusHitung === 'dashboard') {
-            $totalsQuery->where('exclude_mode', 'dashboard');
-        } elseif ($statusHitung === 'journal') {
-            $totalsQuery->where('exclude_mode', 'journal');
-        }
-
-        if ($search) {
-            $totalsQuery->where('keterangan', 'like', '%' . $search . '%');
-        }
-
-        if ($startDate) {
-            $totalsQuery->where('waktu_transaksi', '>=', $startDate);
-        }
-        if ($endDate) {
-            $totalsQuery->where('waktu_transaksi', '<=', $endDate);
-        }
-
+        // Total Kas Masuk Fisik (tidak menghitung alokasi_dana non-kas agar kas fisik tidak ganda)
         $totalMasuk = (clone $totalsQuery)
+            ->where('jenis', 'masuk')
+            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu'])
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
+
+        // Total Alokasi Pencatatan Non-Kas (di dalam kas)
+        $totalAlokasiNonKas = (clone $totalsQuery)
             ->where('jenis', 'masuk')
             ->where('exclude_mode', '!=', 'all')
             ->where('exclude_calculation', false)
+            ->where(function ($sq) {
+                $sq->where('exclude_mode', 'alokasi_dana')
+                   ->orWhereIn('sumber', ['alokasi_awal', 'alokasi_shu']);
+            })
             ->sum('jumlah');
 
         $totalKeluar = (clone $totalsQuery)
@@ -112,11 +125,76 @@ class DanaTransitController extends Controller
             ->where('exclude_calculation', false)
             ->sum('jumlah');
 
-        $saldoTransit = $totalMasuk - $totalKeluar;
+        // Jika user sedang memfilter khusus 1 Pos Dana (misal Dana Pendidikan) atau Semua Pos Dana Khusus,
+        // tampilkan juga saldo bersih akun dana tersebut (Termasuk Alokasi Awal + Alokasi SHU - Penggunaan)
+        $selectedAccountObj = is_numeric($accountFilter) ? \App\Models\AccountingAccount::find((int) $accountFilter) : null;
+        $selectedAccountStats = null;
+        if ($selectedAccountObj || $accountFilter === 'pos_dana_khusus') {
+            $awalSelected = (clone $totalsQuery)
+                ->where('jenis', 'masuk')
+                ->where('exclude_mode', '!=', 'all')
+                ->where('sumber', 'alokasi_awal')
+                ->sum('jumlah');
+            $penambahanSelected = (clone $totalsQuery)
+                ->where('jenis', 'masuk')
+                ->where('exclude_mode', '!=', 'all')
+                ->where('sumber', '!=', 'alokasi_awal')
+                ->sum('jumlah');
+            $penggunaanSelected = $totalKeluar;
+            $selectedAccountStats = [
+                'name' => $selectedAccountObj ? ($selectedAccountObj->code . ' - ' . $selectedAccountObj->name) : 'Seluruh Pos Dana Khusus (8 Dana SHU & Cadangan)',
+                'saldo_awal' => round($awalSelected),
+                'alokasi_shu' => round($penambahanSelected),
+                'penggunaan' => round($penggunaanSelected),
+                'saldo_akhir' => round($awalSelected + $penambahanSelected - $penggunaanSelected),
+            ];
+        }
 
-        $accounts = \App\Models\AccountingAccount::orderBy('code', 'asc')->get();
+        // Saldo Kas Transit Sirkulasi Keseluruhan (Global Cash Pool)
+        $globalCashMasuk = DanaTransit::where('jenis', 'masuk')
+            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu'])
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
+        $globalCashKeluar = DanaTransit::where('jenis', 'keluar')
+            ->where('exclude_mode', '!=', 'all')
+            ->where('exclude_calculation', false)
+            ->sum('jumlah');
+        $saldoTransit = ($accountFilter === 'semua') ? ($totalMasuk - $totalKeluar) : ($globalCashMasuk - $globalCashKeluar);
 
-        return view('dana-transit.index', compact('transaksis', 'perPage', 'filter', 'statusHitung', 'search', 'totalMasuk', 'totalKeluar', 'saldoTransit', 'accounts'));
+        // Ringkasan 8 Pos Dana Khusus (Laporan Penjelasan Neraca di Dalam Kas)
+        $specialFundSummary = DanaTransit::getSpecialFundSummary($fundYear);
+        $totalDanaKhususDiKas = $specialFundSummary['totals']['saldo_akhir'];
+        $kasOperasionalBebas = $saldoTransit - $totalDanaKhususDiKas;
+
+        $accounts = \App\Models\AccountingAccount::where('code', '!=', DanaTransit::CONTRA_ALLOCATION_ACCOUNT['code'])
+            ->orderBy('code', 'asc')
+            ->get();
+
+        $specialFundAccounts = \App\Models\AccountingAccount::whereIn('code', $specialFundCodes)
+            ->orderBy('code', 'asc')
+            ->get();
+
+        return view('dana-transit.index', compact(
+            'transaksis',
+            'perPage',
+            'filter',
+            'statusHitung',
+            'accountFilter',
+            'fundYear',
+            'search',
+            'totalMasuk',
+            'totalAlokasiNonKas',
+            'totalKeluar',
+            'saldoTransit',
+            'totalDanaKhususDiKas',
+            'kasOperasionalBebas',
+            'specialFundSummary',
+            'selectedAccountObj',
+            'selectedAccountStats',
+            'accounts',
+            'specialFundAccounts'
+        ));
     }
 
     public function store(Request $request)
@@ -127,21 +205,45 @@ class DanaTransitController extends Controller
             'keterangan' => 'required|string|max:500',
             'waktu_transaksi' => 'required|date',
             'accounting_account_id' => 'required|exists:accounting_accounts,id',
-            'exclude_mode' => 'nullable|in:none,dashboard,all,journal',
+            'kategori_pencatatan' => 'nullable|in:sirkulasi_kas,alokasi_awal,alokasi_shu,penggunaan_dana',
+            'exclude_mode' => 'nullable|in:none,dashboard,all,journal,alokasi_dana',
         ]);
 
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
             return back()->with('error', 'Transaksi gagal: Periode akuntansi tersebut sudah ditutup (Closed).');
         }
 
+        $kategori = $request->input('kategori_pencatatan', 'sirkulasi_kas');
+        $jenis = $request->jenis;
+        $sumber = 'manual';
         $excludeMode = $request->input('exclude_mode', 'none');
+
+        if ($kategori === 'alokasi_awal') {
+            $jenis = 'masuk';
+            $sumber = 'alokasi_awal';
+            if ($excludeMode === 'none') {
+                $excludeMode = 'alokasi_dana';
+            }
+        } elseif ($kategori === 'alokasi_shu') {
+            $jenis = 'masuk';
+            $sumber = 'alokasi_shu';
+            if ($excludeMode === 'none') {
+                $excludeMode = 'alokasi_dana';
+            }
+        } elseif ($kategori === 'penggunaan_dana') {
+            $jenis = 'keluar';
+            $sumber = 'penggunaan_dana';
+        } elseif ($excludeMode === 'alokasi_dana') {
+            $sumber = 'alokasi_shu';
+        }
+
         $excludeCalculation = ($excludeMode === 'all') ? true : false;
 
         $danaTransit = DanaTransit::create([
-            'jenis' => $request->jenis,
+            'jenis' => $jenis,
             'jumlah' => $request->jumlah,
             'keterangan' => $request->keterangan,
-            'sumber' => 'manual',
+            'sumber' => $sumber,
             'accounting_account_id' => $request->accounting_account_id,
             'waktu_transaksi' => $request->waktu_transaksi,
             'exclude_calculation' => $excludeCalculation,
@@ -150,7 +252,14 @@ class DanaTransitController extends Controller
 
         $this->syncJournal($danaTransit);
 
-        return back()->with('success', 'Transaksi dana transit berhasil disimpan dan dicatat di jurnal umum!');
+        $msg = 'Transaksi dana transit berhasil disimpan dan dicatat di jurnal umum!';
+        if (in_array($sumber, ['alokasi_awal', 'alokasi_shu'], true)) {
+            $msg = 'Alokasi Pos Dana Khusus berhasil dicatat di dalam Kas (tanpa menggandakan saldo Kas Masuk fisik)!';
+        } elseif ($sumber === 'penggunaan_dana') {
+            $msg = 'Penggunaan Pos Dana Khusus berhasil dicatat (mengurangi saldo Pos Dana & Kas)!';
+        }
+
+        return back()->with('success', $msg);
     }
 
     public function update(Request $request, $id)
@@ -161,7 +270,8 @@ class DanaTransitController extends Controller
             'keterangan' => 'required|string|max:500',
             'waktu_transaksi' => 'required|date',
             'accounting_account_id' => 'required|exists:accounting_accounts,id',
-            'exclude_mode' => 'nullable|in:none,dashboard,all,journal',
+            'kategori_pencatatan' => 'nullable|in:sirkulasi_kas,alokasi_awal,alokasi_shu,penggunaan_dana',
+            'exclude_mode' => 'nullable|in:none,dashboard,all,journal,alokasi_dana',
         ]);
 
         if (\App\Models\AccountingPeriod::isClosed($request->waktu_transaksi)) {
@@ -173,10 +283,33 @@ class DanaTransitController extends Controller
         \DB::transaction(function () use ($transaksi, $request) {
             $excludeMode = $request->input('exclude_mode', 'none');
             $excludeCalculation = ($excludeMode === 'all') ? true : false;
+            $jenis = $request->jenis;
+            $sumber = $transaksi->sumber;
+
+            if ($request->filled('kategori_pencatatan') && in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana'], true)) {
+                $kat = $request->input('kategori_pencatatan');
+                if ($kat === 'alokasi_awal') {
+                    $jenis = 'masuk';
+                    $sumber = 'alokasi_awal';
+                    if ($excludeMode === 'none') $excludeMode = 'alokasi_dana';
+                } elseif ($kat === 'alokasi_shu') {
+                    $jenis = 'masuk';
+                    $sumber = 'alokasi_shu';
+                    if ($excludeMode === 'none') $excludeMode = 'alokasi_dana';
+                } elseif ($kat === 'penggunaan_dana') {
+                    $jenis = 'keluar';
+                    $sumber = 'penggunaan_dana';
+                    if ($excludeMode === 'alokasi_dana') $excludeMode = 'none';
+                } else {
+                    $sumber = 'manual';
+                    if ($excludeMode === 'alokasi_dana') $excludeMode = 'none';
+                }
+            }
 
             $transaksi->update([
-                'jenis' => $request->jenis,
+                'jenis' => $jenis,
                 'jumlah' => $request->jumlah,
+                'sumber' => $sumber,
                 'keterangan' => $request->keterangan,
                 'accounting_account_id' => $request->accounting_account_id,
                 'waktu_transaksi' => $request->waktu_transaksi,
@@ -200,7 +333,7 @@ class DanaTransitController extends Controller
 
         \DB::transaction(function () use ($transaksi) {
             $accountingService = app(\App\Services\AccountingService::class);
-            if ($transaksi->sumber === 'manual') {
+            if (in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana'], true)) {
                 $accountingService->deleteJournal('DanaTransit', $transaksi->id);
             } elseif ($transaksi->sumber === 'pinjaman') {
                 $accountingService->deleteJournal('Pinjaman', $transaksi->referensi_id);
@@ -226,7 +359,7 @@ class DanaTransitController extends Controller
         \DB::transaction(function () use ($transaksi, $request) {
             if ($request->has('exclude_mode')) {
                 $newExcludeMode = $request->input('exclude_mode');
-                if (!in_array($newExcludeMode, ['none', 'dashboard', 'all', 'journal'])) {
+                if (!in_array($newExcludeMode, ['none', 'dashboard', 'all', 'journal', 'alokasi_dana'])) {
                     $newExcludeMode = 'none';
                 }
             } else {
@@ -280,7 +413,7 @@ class DanaTransitController extends Controller
         \DB::transaction(function () use ($validTransactions, $action, $accountingService, &$successCount) {
             foreach ($validTransactions as $transaksi) {
                 if ($action === 'delete') {
-                    if ($transaksi->sumber === 'manual') {
+                    if (in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana'], true)) {
                         $accountingService->deleteJournal('DanaTransit', $transaksi->id);
                     } elseif ($transaksi->sumber === 'pinjaman') {
                         $accountingService->deleteJournal('Pinjaman', $transaksi->referensi_id);
@@ -342,7 +475,7 @@ class DanaTransitController extends Controller
         $accountingService = app(\App\Services\AccountingService::class);
 
         // 1. Delete existing journal entries based on transit source
-        if ($transaksi->sumber === 'manual') {
+        if (in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana'], true)) {
             $accountingService->deleteJournal('DanaTransit', $transaksi->id);
         } elseif ($transaksi->sumber === 'pinjaman') {
             $accountingService->deleteJournal('Pinjaman', $transaksi->referensi_id);
@@ -352,9 +485,9 @@ class DanaTransitController extends Controller
             $accountingService->deleteJournal('Simpanan', $transaksi->referensi_id);
         }
 
-        // 2. Re-record journal if exclude_mode is 'none'
+        // 2. Re-record journal if exclude_mode is not 'all' or 'journal'
         if ($transaksi->exclude_mode !== 'all' && $transaksi->exclude_mode !== 'journal' && !$transaksi->exclude_calculation) {
-            if ($transaksi->sumber === 'manual') {
+            if (in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana'], true)) {
                 $accountingService->recordDanaTransitManual($transaksi);
             } elseif ($transaksi->sumber === 'pinjaman') {
                 $pinjaman = \App\Models\Pinjaman::find($transaksi->referensi_id);

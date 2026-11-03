@@ -141,16 +141,23 @@
                 <div>
                     <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Dana Transit (Sirkulasi)</h6>
                     <h2 class="mb-0 fw-bold">Rp {{ number_format($saldoTransit, 0, ',', '.') }}</h2>
-                    <div class="mt-2" style="font-size: 12px; opacity: 0.8;">
-                        <i class="fa-solid fa-money-bill-transfer me-1"></i> Dana siap salur & tak terduga
-                    </div>
+                    @if(isset($totalDanaKhususDashboard) && $totalDanaKhususDashboard > 0)
+                        <div class="mt-2 pt-1 border-top border-white border-opacity-25" style="font-size: 11px; opacity: 0.95;">
+                            <div><i class="fa-solid fa-bookmark me-1"></i>Dana Khusus di Kas: <strong>Rp {{ number_format($totalDanaKhususDashboard, 0, ',', '.') }}</strong></div>
+                            <div><i class="fa-solid fa-wallet me-1"></i>Kas Operasional Bebas: <strong>Rp {{ number_format($kasBebasDashboard ?? ($saldoTransit - $totalDanaKhususDashboard), 0, ',', '.') }}</strong></div>
+                        </div>
+                    @else
+                        <div class="mt-2" style="font-size: 12px; opacity: 0.8;">
+                            <i class="fa-solid fa-money-bill-transfer me-1"></i> Dana siap salur & tak terduga
+                        </div>
+                    @endif
                 </div>
                 <div class="bg-white bg-opacity-25 rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 60px; height: 60px;">
                     <i class="fa-solid fa-sack-dollar fa-2x text-white"></i>
                 </div>
             </div>
             <a href="{{ route('dana-transit.index') }}" class="card-footer bg-transparent border-0 text-white text-decoration-none text-center" style="font-size: 13px; font-weight: 600; padding-bottom: 15px;">
-                Kelola Dana Transit <i class="fa-solid fa-arrow-right ms-1"></i>
+                Kelola Dana Transit & Pos Dana <i class="fa-solid fa-arrow-right ms-1"></i>
             </a>
         </div>
     </div>

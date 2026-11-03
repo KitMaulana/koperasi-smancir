@@ -34,6 +34,345 @@ class DanaTransit extends Model
         'exclude_calculation' => 'boolean',
     ];
 
+    /**
+     * Daftar Akun Pos Dana Khusus Koperasi (Sesuai Laporan Penjelasan Neraca & SAK Koperasi).
+     * Dana secara fisik tetap berada di dalam Kas Utama / Sirkulasi, namun dicatat peruntukannya.
+     */
+    public const SPECIAL_FUND_ACCOUNTS = [
+        '2.1.2' => [
+            'name' => 'Dana Jasa Simpanan',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 1,
+        ],
+        '2.1.3' => [
+            'name' => 'Dana Jasa Pinjaman',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 2,
+        ],
+        '2.1.4' => [
+            'name' => 'Dana Jasa Pengurus',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 3,
+        ],
+        '2.1.5' => [
+            'name' => 'Dana Pendidikan',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 4,
+        ],
+        '2.1.6' => [
+            'name' => 'Dana Kesejahteraan',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 5,
+        ],
+        '2.1.7' => [
+            'name' => 'Dana Sosial',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 6,
+        ],
+        '2.1.8' => [
+            'name' => 'Dana Pembangunan',
+            'type' => 'Kewajiban',
+            'normal_balance' => 'kredit',
+            'urutan' => 7,
+        ],
+        '3.1.4' => [
+            'name' => 'Dana Cadangan',
+            'type' => 'Ekuitas',
+            'normal_balance' => 'kredit',
+            'urutan' => 8,
+        ],
+    ];
+
+    /**
+     * Akun penyeimbang Ekuitas untuk pencatatan alokasi dana khusus di dalam kas (non-cash earmarking).
+     */
+    public const CONTRA_ALLOCATION_ACCOUNT = [
+        'code' => '3.1.5',
+        'name' => 'Alokasi Pembagian SHU (Cadangan Dana)',
+        'type' => 'Ekuitas',
+        'normal_balance' => 'debit',
+    ];
+
+    /**
+     * Data Laporan Penjelasan Neraca Per 31 Desember 2025 (Otomatis masuk saat pertama kali dijalankan
+     * dengan mode alokasi_dana sehingga TIDAK mengubah / menambah Saldo Kas Fisik yang sudah berjalan).
+     */
+    public const DEFAULT_2025_SPECIAL_FUND_DATA = [
+        '2.1.2' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Simpanan -> Akhir: 13.725.000
+        '2.1.3' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Pinjaman -> Akhir: 13.725.000
+        '2.1.4' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Pengurus -> Akhir: 13.725.000
+        '2.1.5' => ['awal' => 17738400, 'penggunaan' => 500000,   'shu_desember' => 2745000],  // Dana Pendidikan -> Akhir: 19.983.400
+        '2.1.6' => ['awal' => 2235900,  'penggunaan' => 2000000,  'shu_desember' => 2745000],  // Dana Kesejahteraan -> Akhir: 2.980.900
+        '2.1.7' => ['awal' => 5357950,  'penggunaan' => 1000000,  'shu_desember' => 1372500],  // Dana Sosial -> Akhir: 5.730.450
+        '2.1.8' => ['awal' => 5033950,  'penggunaan' => 0,        'shu_desember' => 1372500],  // Dana Pembangunan -> Akhir: 6.406.450
+        '3.1.4' => ['awal' => 86902200, 'penggunaan' => 0,        'shu_desember' => 5490000, 'penyesuaian_akhir' => 1550000],  // Dana Cadangan -> Akhir: 93.942.200
+    ];
+
+    protected static bool $specialFundsBootstrapped = false;
+
+    /**
+     * Pastikan seluruh akun Pos Dana Khusus Koperasi sudah tersedia di tabel accounting_accounts,
+     * serta otomatis mengisi data Laporan Penjelasan Neraca 2025 jika belum ada data pos dana sama sekali.
+     */
+    public static function ensureSpecialFundAccounts(): void
+    {
+        if (self::$specialFundsBootstrapped) {
+            return;
+        }
+        self::$specialFundsBootstrapped = true;
+
+        try {
+            $accountMap = [];
+            foreach (self::SPECIAL_FUND_ACCOUNTS as $code => $meta) {
+                $acc = AccountingAccount::firstOrCreate(
+                    ['code' => $code],
+                    [
+                        'name' => $meta['name'],
+                        'type' => $meta['type'],
+                        'normal_balance' => $meta['normal_balance'],
+                    ]
+                );
+                $accountMap[$code] = $acc;
+            }
+
+            AccountingAccount::firstOrCreate(
+                ['code' => self::CONTRA_ALLOCATION_ACCOUNT['code']],
+                [
+                    'name' => self::CONTRA_ALLOCATION_ACCOUNT['name'],
+                    'type' => self::CONTRA_ALLOCATION_ACCOUNT['type'],
+                    'normal_balance' => self::CONTRA_ALLOCATION_ACCOUNT['normal_balance'],
+                ]
+            );
+
+            // Jika belum ada satupun transaksi pada ke-8 akun Pos Dana Khusus,
+            // otomatis masukkan data Laporan Penjelasan Neraca Per 31 Desember 2025 (tanpa mengubah Kas Fisik)
+            $specialAccountIds = collect($accountMap)->pluck('id')->all();
+            $hasExistingSpecialFundRows = self::withoutGlobalScopes()
+                ->whereIn('accounting_account_id', $specialAccountIds)
+                ->exists();
+
+            if (!$hasExistingSpecialFundRows) {
+                $accService = app(\App\Services\AccountingService::class);
+                foreach (self::DEFAULT_2025_SPECIAL_FUND_DATA as $code => $vals) {
+                    $acc = $accountMap[$code] ?? null;
+                    if (!$acc) {
+                        continue;
+                    }
+
+                    if (!empty($vals['awal']) && $vals['awal'] > 0) {
+                        $dtAwal = self::create([
+                            'jenis' => 'masuk',
+                            'jumlah' => $vals['awal'],
+                            'sumber' => 'alokasi_awal',
+                            'accounting_account_id' => $acc->id,
+                            'exclude_calculation' => false,
+                            'exclude_mode' => 'alokasi_dana',
+                            'keterangan' => 'Saldo Awal Tahun 2025 - ' . $acc->name . ' (Laporan Penjelasan Neraca)',
+                            'waktu_transaksi' => '2025-01-01 08:00:00',
+                        ]);
+                        $accService->recordDanaTransitManual($dtAwal);
+                    }
+
+                    if (!empty($vals['penggunaan']) && $vals['penggunaan'] > 0) {
+                        $dtPakai = self::create([
+                            'jenis' => 'keluar',
+                            'jumlah' => $vals['penggunaan'],
+                            'sumber' => 'penggunaan_dana',
+                            'accounting_account_id' => $acc->id,
+                            'exclude_calculation' => false,
+                            'exclude_mode' => 'alokasi_dana',
+                            'keterangan' => 'Penggunaan Tahun 2025 - ' . $acc->name . ' (Historis Laporan Penjelasan Neraca 2025)',
+                            'waktu_transaksi' => '2025-12-15 12:00:00',
+                        ]);
+                        $accService->recordDanaTransitManual($dtPakai);
+                    }
+
+                    if (!empty($vals['shu_desember']) && $vals['shu_desember'] > 0) {
+                        $dtShu = self::create([
+                            'jenis' => 'masuk',
+                            'jumlah' => $vals['shu_desember'],
+                            'sumber' => 'alokasi_shu',
+                            'accounting_account_id' => $acc->id,
+                            'exclude_calculation' => false,
+                            'exclude_mode' => 'alokasi_dana',
+                            'keterangan' => 'Alokasi SHU Desember 2025 - ' . $acc->name . ' (Laporan Penjelasan Neraca)',
+                            'waktu_transaksi' => '2025-12-31 18:00:00',
+                        ]);
+                        $accService->recordDanaTransitManual($dtShu);
+                    }
+
+                    if (!empty($vals['penyesuaian_akhir']) && $vals['penyesuaian_akhir'] > 0) {
+                        $dtAdj = self::create([
+                            'jenis' => 'masuk',
+                            'jumlah' => $vals['penyesuaian_akhir'],
+                            'sumber' => 'penyesuaian_akhir',
+                            'accounting_account_id' => $acc->id,
+                            'exclude_calculation' => false,
+                            'exclude_mode' => 'alokasi_dana',
+                            'keterangan' => 'Penyesuaian Saldo Akhir Tahun 2025 - ' . $acc->name . ' (Sesuai Laporan Penjelasan Neraca)',
+                            'waktu_transaksi' => '2025-12-31 19:00:00',
+                        ]);
+                        $accService->recordDanaTransitManual($dtAdj);
+                    }
+                }
+            } elseif (isset($accountMap['3.1.4'])) {
+                $cadanganAcc = $accountMap['3.1.4'];
+                $hasCadanganAdj = self::withoutGlobalScopes()
+                    ->where('accounting_account_id', $cadanganAcc->id)
+                    ->where('sumber', 'penyesuaian_akhir')
+                    ->exists();
+                if (!$hasCadanganAdj) {
+                    $dtAdj = self::create([
+                        'jenis' => 'masuk',
+                        'jumlah' => 1550000,
+                        'sumber' => 'penyesuaian_akhir',
+                        'accounting_account_id' => $cadanganAcc->id,
+                        'exclude_calculation' => false,
+                        'exclude_mode' => 'alokasi_dana',
+                        'keterangan' => 'Penyesuaian Saldo Akhir Tahun 2025 - Dana Cadangan (Sesuai Laporan Penjelasan Neraca)',
+                        'waktu_transaksi' => '2025-12-31 19:00:00',
+                    ]);
+                    app(\App\Services\AccountingService::class)->recordDanaTransitManual($dtAdj);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Ignore if table not ready during initial migration
+        }
+    }
+
+    /**
+     * Hitung ringkasan Pos Dana Khusus di dalam Kas (Awal Tahun, Penggunaan, Alokasi SHU, Saldo Akhir).
+     */
+    public static function getSpecialFundSummary(?int $year = null): array
+    {
+        self::ensureSpecialFundAccounts();
+
+        $codes = array_keys(self::SPECIAL_FUND_ACCOUNTS);
+        $accounts = AccountingAccount::whereIn('code', $codes)->get()->keyBy('code');
+
+        $rows = [];
+        $totalAwal = 0;
+        $totalPenggunaan = 0;
+        $totalAlokasiShu = 0;
+        $totalAkhir = 0;
+
+        foreach (self::SPECIAL_FUND_ACCOUNTS as $code => $meta) {
+            $acc = $accounts->get($code);
+            if (!$acc) {
+                continue;
+            }
+
+            $baseQuery = self::where('accounting_account_id', $acc->id)
+                ->where('exclude_mode', '!=', 'all');
+
+            if ($year) {
+                // Hitung akumulasi tahun-tahun sebelumnya sebagai tambahan Saldo Awal
+                $prevMasuk = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->whereYear('waktu_transaksi', '<', $year)
+                    ->sum('jumlah');
+                $prevKeluar = (clone $baseQuery)
+                    ->where('jenis', 'keluar')
+                    ->whereYear('waktu_transaksi', '<', $year)
+                    ->sum('jumlah');
+                $carryOverPrevYear = $prevMasuk - $prevKeluar;
+
+                $awalTahunIni = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->where('sumber', 'alokasi_awal')
+                    ->whereYear('waktu_transaksi', $year)
+                    ->sum('jumlah');
+
+                $saldoAwal = $carryOverPrevYear + $awalTahunIni;
+
+                $penggunaan = (clone $baseQuery)
+                    ->where('jenis', 'keluar')
+                    ->whereYear('waktu_transaksi', $year)
+                    ->sum('jumlah');
+
+                $alokasiShu = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->whereNotIn('sumber', ['alokasi_awal', 'penyesuaian_akhir'])
+                    ->whereYear('waktu_transaksi', $year)
+                    ->sum('jumlah');
+
+                $penyesuaianAkhir = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->where('sumber', 'penyesuaian_akhir')
+                    ->whereYear('waktu_transaksi', $year)
+                    ->sum('jumlah');
+            } else {
+                $saldoAwal = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->where('sumber', 'alokasi_awal')
+                    ->sum('jumlah');
+
+                $penggunaan = (clone $baseQuery)
+                    ->where('jenis', 'keluar')
+                    ->sum('jumlah');
+
+                $alokasiShu = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->whereNotIn('sumber', ['alokasi_awal', 'penyesuaian_akhir'])
+                    ->sum('jumlah');
+
+                $penyesuaianAkhir = (clone $baseQuery)
+                    ->where('jenis', 'masuk')
+                    ->where('sumber', 'penyesuaian_akhir')
+                    ->sum('jumlah');
+            }
+
+            $saldoAkhir = $saldoAwal - $penggunaan + $alokasiShu + $penyesuaianAkhir;
+            $trxCount = (clone $baseQuery)->when($year, fn($q) => $q->whereYear('waktu_transaksi', $year))->count();
+
+            $rows[] = [
+                'no' => $meta['urutan'],
+                'account_id' => $acc->id,
+                'code' => $code,
+                'name' => $acc->name,
+                'type' => $acc->type,
+                'category' => $acc->type === 'Ekuitas' ? 'equity' : 'liability',
+                'saldo_awal' => round($saldoAwal),
+                'penggunaan' => round($penggunaan),
+                'alokasi_shu' => round($alokasiShu),
+                'saldo_akhir' => round($saldoAkhir),
+                'trx_count' => $trxCount,
+            ];
+
+            $totalAwal += round($saldoAwal);
+            $totalPenggunaan += round($penggunaan);
+            $totalAlokasiShu += round($alokasiShu);
+            $totalAkhir += round($saldoAkhir);
+        }
+
+        return [
+            'year' => $year,
+            'rows' => $rows,
+            'items' => $rows,
+            'totals' => [
+                'saldo_awal' => $totalAwal,
+                'penggunaan' => $totalPenggunaan,
+                'alokasi_shu' => $totalAlokasiShu,
+                'saldo_akhir' => $totalAkhir,
+            ],
+        ];
+    }
+
+    /**
+     * Apakah transaksi ini merupakan pencatatan alokasi dana di dalam kas (tidak menambah kas fisik baru)?
+     */
+    public function isNonCashAllocation(): bool
+    {
+        return $this->exclude_mode === 'alokasi_dana'
+            || in_array($this->sumber, ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'], true);
+    }
+
     protected static function booted()
     {
         // Kecualikan dana transit yang berasal dari transaksi akun Admin / Operator

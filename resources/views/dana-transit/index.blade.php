@@ -3,11 +3,18 @@
 @section('content')
 <div class="row mb-3 align-items-center">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);"><i class="fa-solid fa-arrows-spin me-2"></i>Dana Transit (Sirkulasi)</h4>
+        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);"><i class="fa-solid fa-arrows-spin me-2"></i>Dana Transit & Komposisi Kas</h4>
+        <div class="text-muted" style="font-size: 12px;">Pencatatan sirkulasi kas fisik & pemisahan pos dana khusus (Dana Pendidikan, Sosial, Cadangan, dll) di dalam Kas</div>
     </div>
-    <div class="col-md-6">
-        <div class="d-flex justify-content-end align-items-center">
-            <button type="button" class="btn btn-primary fw-bold px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalTambahTransit" style="border-radius: 8px;">
+    <div class="col-md-6 mt-2 mt-md-0">
+        <div class="d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
+            <button class="btn btn-outline-primary fw-bold px-3 shadow-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePosDanaKhusus" aria-expanded="true" style="border-radius: 8px; font-size: 13px;">
+                <i class="fa-solid fa-layer-group me-1"></i> Tabel Pos Dana di Kas
+            </button>
+            <button type="button" class="btn btn-success fw-bold px-3 shadow-sm" onclick="openModalTransitWithPreset('alokasi_awal', '')" style="border-radius: 8px; font-size: 13px;">
+                <i class="fa-solid fa-bookmark me-1"></i> Catat Pos Dana Khusus
+            </button>
+            <button type="button" class="btn btn-primary fw-bold px-3 shadow-sm" onclick="openModalTransitWithPreset('sirkulasi_kas', '')" style="border-radius: 8px; font-size: 13px;">
                 <i class="fa-solid fa-plus me-1"></i> Input Manual
             </button>
         </div>
@@ -18,16 +25,42 @@
 <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-3">
         <form action="{{ route('dana-transit.index') }}" method="GET" class="row g-2 align-items-end">
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Cari Keterangan</label>
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0 text-muted" style="border-top-left-radius: 8px; border-bottom-left-radius: 8px;"><i class="fa fa-search"></i></span>
-                    <input type="text" name="search" class="form-control border-start-0" placeholder="Cari keterangan..." value="{{ request('search') }}" style="border-top-right-radius: 8px; border-bottom-right-radius: 8px; font-size: 14px;">
+                    <input type="text" name="search" class="form-control border-start-0" placeholder="Cari..." value="{{ request('search') }}" style="border-top-right-radius: 8px; border-bottom-right-radius: 8px; font-size: 13px;">
                 </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label mb-1 fw-bold text-primary" style="font-size: 11px; text-transform: uppercase;"><i class="fa-solid fa-filter-circle-dollar me-1"></i>Cek Akun / Pos Dana</label>
+                <select name="account_id" class="form-select border-primary-subtle fw-semibold" style="border-radius: 8px; font-size: 13px;">
+                    <option value="semua" {{ ($accountFilter ?? 'semua') == 'semua' ? 'selected' : '' }}>-- Semua Transaksi & Akun --</option>
+                    <option value="pos_dana_khusus" {{ ($accountFilter ?? '') == 'pos_dana_khusus' ? 'selected' : '' }}>⭐ Semua Pos Dana Khusus (8 Dana SHU & Cadangan)</option>
+                    <optgroup label="Pos Dana Alokasi SHU & Cadangan (Di Dalam Kas)">
+                        @foreach($specialFundAccounts as $sfa)
+                            <option value="{{ $sfa->id }}" {{ (string)($accountFilter ?? '') === (string)$sfa->id ? 'selected' : '' }}>
+                                📌 {{ $sfa->code }} - {{ $sfa->name }}
+                            </option>
+                        @endforeach
+                    </optgroup>
+                    <optgroup label="Akun Lainnya (Bagan Akun / COA)">
+                        @php
+                            $specialIds = $specialFundAccounts->pluck('id')->toArray();
+                        @endphp
+                        @foreach($accounts as $acc)
+                            @if(!in_array($acc->id, $specialIds))
+                                <option value="{{ $acc->id }}" {{ (string)($accountFilter ?? '') === (string)$acc->id ? 'selected' : '' }}>
+                                    {{ $acc->code }} - {{ $acc->name }}
+                                </option>
+                            @endif
+                        @endforeach
+                    </optgroup>
+                </select>
             </div>
             <div class="col-md-2">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Periode Waktu</label>
-                <select name="periode" class="form-select" id="filterPeriode" style="border-radius: 8px; font-size: 14px;">
+                <select name="periode" class="form-select" id="filterPeriode" style="border-radius: 8px; font-size: 13px;">
                     <option value="semua" {{ request('periode') == 'semua' ? 'selected' : '' }}>Semua Periode</option>
                     <option value="hari_ini" {{ request('periode') == 'hari_ini' ? 'selected' : '' }}>Harian (Hari Ini)</option>
                     <option value="minggu_ini" {{ request('periode') == 'minggu_ini' ? 'selected' : '' }}>Mingguan (Minggu Ini)</option>
@@ -38,15 +71,15 @@
             </div>
             <div class="col-md-2 date-range-inputs {{ request('periode') == 'custom' ? '' : 'd-none' }}">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Dari Tanggal</label>
-                <input type="date" name="start_date" id="startDateInput" class="form-control" value="{{ request('start_date') }}" style="border-radius: 8px; font-size: 14px;">
+                <input type="date" name="start_date" id="startDateInput" class="form-control" value="{{ request('start_date') }}" style="border-radius: 8px; font-size: 13px;">
             </div>
             <div class="col-md-2 date-range-inputs {{ request('periode') == 'custom' ? '' : 'd-none' }}">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Sampai Tanggal</label>
-                <input type="date" name="end_date" id="endDateInput" class="form-control" value="{{ request('end_date') }}" style="border-radius: 8px; font-size: 14px;">
+                <input type="date" name="end_date" id="endDateInput" class="form-control" value="{{ request('end_date') }}" style="border-radius: 8px; font-size: 13px;">
             </div>
             <div class="col-md-1">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Jenis</label>
-                <select name="filter" class="form-select" style="border-radius: 8px; font-size: 14px;">
+                <select name="filter" class="form-select" style="border-radius: 8px; font-size: 13px;">
                     <option value="semua" {{ $filter == 'semua' ? 'selected' : '' }}>Semua</option>
                     <option value="masuk" {{ $filter == 'masuk' ? 'selected' : '' }}>Masuk</option>
                     <option value="keluar" {{ $filter == 'keluar' ? 'selected' : '' }}>Keluar</option>
@@ -54,9 +87,10 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Status Hitung</label>
-                <select name="status_hitung" class="form-select" style="border-radius: 8px; font-size: 14px;">
+                <select name="status_hitung" class="form-select" style="border-radius: 8px; font-size: 13px;">
                     <option value="semua" {{ $statusHitung == 'semua' ? 'selected' : '' }}>Semua Status</option>
-                    <option value="none" {{ ($statusHitung == 'none' || $statusHitung == 'dihitung') ? 'selected' : '' }}>Hitung Semua</option>
+                    <option value="none" {{ ($statusHitung == 'none' || $statusHitung == 'dihitung') ? 'selected' : '' }}>Hitung Semua (Kas Fisik)</option>
+                    <option value="alokasi_dana" {{ $statusHitung == 'alokasi_dana' ? 'selected' : '' }}>Alokasi Dana di Kas (Non-Tunai)</option>
                     <option value="dashboard" {{ $statusHitung == 'dashboard' ? 'selected' : '' }}>Abaikan di Dashboard Saja</option>
                     <option value="journal" {{ $statusHitung == 'journal' ? 'selected' : '' }}>Dashboard Saja (Tanpa Jurnal)</option>
                     <option value="all" {{ ($statusHitung == 'all' || $statusHitung == 'diabaikan') ? 'selected' : '' }}>Abaikan Semua</option>
@@ -64,18 +98,18 @@
             </div>
             <div class="col-md-1">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Baris</label>
-                <select name="per_page" class="form-select" style="border-radius: 8px; font-size: 14px;">
+                <select name="per_page" class="form-select" style="border-radius: 8px; font-size: 13px;">
                     @foreach([10, 100, 1000] as $pp)
                         <option value="{{ $pp }}" {{ $perPage == $pp ? 'selected' : '' }}>{{ $pp }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-auto ms-auto d-flex">
-                <button type="submit" class="btn btn-primary me-1 fw-bold px-3 shadow-sm" style="border-radius: 8px; height: 38px;">
+                <button type="submit" class="btn btn-primary me-1 fw-bold px-3 shadow-sm" style="border-radius: 8px; height: 38px; font-size: 13px;">
                     <i class="fa fa-filter me-1"></i> Filter
                 </button>
-                @if(request('periode') || request('start_date') || request('end_date') || $filter !== 'semua' || $statusHitung !== 'semua' || request('search'))
-                    <a href="{{ route('dana-transit.index') }}" class="btn btn-light border fw-bold px-3" style="border-radius: 8px; height: 38px; display: inline-flex; align-items: center; justify-content: center;">
+                @if(request('periode') || request('start_date') || request('end_date') || $filter !== 'semua' || $statusHitung !== 'semua' || ($accountFilter ?? 'semua') !== 'semua' || request('search') || request('fund_year'))
+                    <a href="{{ route('dana-transit.index') }}" class="btn btn-light border fw-bold px-3" style="border-radius: 8px; height: 38px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center;">
                         <i class="fa fa-times me-1"></i> Reset
                     </a>
                 @endif
@@ -98,29 +132,224 @@
     </div>
 @endif
 
-<div class="row mb-4">
-    <div class="col-md-4">
-        <div class="card bg-success text-white shadow-sm border-0 rounded-3">
-            <div class="card-body p-3 text-center">
-                <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.8;">Total Dana Masuk</h6>
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card bg-success text-white shadow-sm border-0 rounded-3 h-100">
+            <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
+                <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.85;">Total Kas Masuk (Sirkulasi Fisik)</h6>
                 <h4 class="mb-0 fw-bold">Rp {{ number_format($totalMasuk, 0, ',', '.') }}</h4>
+                <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Uang tunai/transfer masuk ke Kas</div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card bg-danger text-white shadow-sm border-0 rounded-3 mt-3 mt-md-0">
-            <div class="card-body p-3 text-center">
-                <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.8;">Total Dana Keluar</h6>
+    <div class="col-md-3">
+        <div class="card bg-danger text-white shadow-sm border-0 rounded-3 h-100">
+            <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
+                <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.85;">Total Kas Keluar</h6>
                 <h4 class="mb-0 fw-bold">Rp {{ number_format($totalKeluar, 0, ',', '.') }}</h4>
+                <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Termasuk realisasi penggunaan dana</div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card bg-secondary text-white shadow-sm border-0 rounded-3 mt-3 mt-md-0">
-            <div class="card-body p-3 text-center">
-                <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.8;">Saldo Transit Saat Ini</h6>
+    <div class="col-md-3">
+        <div class="card text-white shadow-sm border-0 rounded-3 h-100" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);">
+            <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
+                <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.9;">Total Akumulasi Kas (Saldo Transit)</h6>
                 <h4 class="mb-0 fw-bold">Rp {{ number_format($saldoTransit, 0, ',', '.') }}</h4>
+                <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Seluruh fisik uang di Kas Utama (1.1.1)</div>
             </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm rounded-3 h-100" style="background: #f8fafc; border-left: 4px solid #0d9488 !important;">
+            <div class="card-body p-3 d-flex flex-column justify-content-center">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-muted fw-bold text-uppercase" style="font-size: 10px;"><i class="fa-solid fa-Lock me-1 text-warning"></i>Dana Khusus di Kas:</span>
+                    <span class="fw-bold text-dark" style="font-size: 13px;">Rp {{ number_format($totalDanaKhususDiKas, 0, ',', '.') }}</span>
+                </div>
+                <hr class="my-1 opacity-25">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fw-bold text-uppercase" style="font-size: 10px;"><i class="fa-solid fa-wallet me-1 text-success"></i>Kas Bebas (Siap Pakai):</span>
+                    <span class="fw-bold {{ $kasOperasionalBebas >= 0 ? 'text-teal' : 'text-danger' }}" style="font-size: 13px; color: {{ $kasOperasionalBebas >= 0 ? '#0d9488' : '#dc3545' }};">
+                        Rp {{ number_format($kasOperasionalBebas, 0, ',', '.') }}
+                    </span>
+                </div>
+                <div class="text-muted mt-1" style="font-size: 10px;">
+                    Kas Bebas = Akumulasi Kas &minus; Dana Khusus
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Banner Ringkasan Akun Terpilih (Jika sedang memfilter 1 akun spesifik misal Dana Pendidikan) --}}
+@if($selectedAccountStats && $selectedAccountObj)
+<div class="card border-0 shadow-sm rounded-3 mb-4" style="background: linear-gradient(135deg, #eff6ff 0%, #e0f2fe 100%); border-left: 5px solid #2563eb !important;">
+    <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div>
+                <span class="badge bg-primary mb-1">CEK AKUN / POS DANA KHUSUS DI DALAM KAS</span>
+                <h5 class="fw-bold mb-0 text-dark">
+                    <i class="fa-solid fa-folder-open text-primary me-1"></i>
+                    {{ $selectedAccountObj->code }} &mdash; {{ $selectedAccountObj->name }}
+                </h5>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="openModalTransitWithPreset('alokasi_awal', '{{ $selectedAccountObj->id }}', 'Saldo Awal {{ $selectedAccountObj->name }}')">
+                    <i class="fa-solid fa-flag me-1"></i> + Catat Saldo Awal
+                </button>
+                <button type="button" class="btn btn-sm btn-success fw-bold" onclick="openModalTransitWithPreset('alokasi_shu', '{{ $selectedAccountObj->id }}', 'Alokasi SHU Desember - {{ $selectedAccountObj->name }}')">
+                    <i class="fa-solid fa-plus-circle me-1"></i> + Catat Alokasi SHU
+                </button>
+                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="openModalTransitWithPreset('penggunaan_dana', '{{ $selectedAccountObj->id }}', 'Penggunaan {{ $selectedAccountObj->name }} untuk ')">
+                    <i class="fa-solid fa-hand-holding-dollar me-1"></i> &minus; Catat Penggunaan Dana
+                </button>
+                <a href="{{ route('dana-transit.index') }}" class="btn btn-sm btn-outline-secondary fw-bold">
+                    Tampilkan Semua Kas
+                </a>
+            </div>
+        </div>
+        <div class="row g-2 mt-1">
+            <div class="col-md-3">
+                <div class="bg-white rounded-3 p-2 border shadow-xs">
+                    <div class="text-muted fw-bold text-uppercase" style="font-size: 10px;">Saldo Awal Tercatat</div>
+                    <div class="fw-bold text-dark fs-6">Rp {{ number_format($selectedAccountStats['saldo_awal'], 0, ',', '.') }}</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="bg-white rounded-3 p-2 border shadow-xs">
+                    <div class="text-muted fw-bold text-uppercase" style="font-size: 10px;">Penggunaan (Keluar dari Kas)</div>
+                    <div class="fw-bold text-danger fs-6">Rp {{ number_format($selectedAccountStats['penggunaan'], 0, ',', '.') }}</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="bg-white rounded-3 p-2 border shadow-xs">
+                    <div class="text-muted fw-bold text-uppercase" style="font-size: 10px;">Penambahan / Alokasi SHU</div>
+                    <div class="fw-bold text-success fs-6">Rp {{ number_format($selectedAccountStats['alokasi_shu'], 0, ',', '.') }}</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="bg-white rounded-3 p-2 border border-primary">
+                    <div class="text-primary fw-bold text-uppercase" style="font-size: 10px;">Saldo Akhir Mengendap di Kas</div>
+                    <div class="fw-bold text-primary fs-6">Rp {{ number_format($selectedAccountStats['saldo_akhir'], 0, ',', '.') }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
+{{-- Tabel Rincian Pos Dana Khusus di Dalam Kas (Laporan Penjelasan Neraca) --}}
+<div class="collapse show mb-4" id="collapsePosDanaKhusus">
+    <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h6 class="mb-0 fw-bold" style="color: var(--smancir-blue);">
+                    <i class="fa-solid fa-scale-balanced me-2"></i>Rincian Pos Dana Khusus di Dalam Kas (Laporan Penjelasan Neraca)
+                </h6>
+                <div class="text-muted" style="font-size: 12px;">
+                    Sesuai Prinsip Akuntansi Koperasi (Fund Accounting): Dana di bawah ini <strong>fisiknya tetap berada di dalam Kas Utama</strong>, namun dicatat porsinya masing-masing agar tidak tercampur dengan Kas Operasional Bebas.
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-1">
+                <span class="text-muted fw-bold me-1" style="font-size: 12px;">Tahun Buku:</span>
+                <a href="{{ route('dana-transit.index', array_merge(request()->except('fund_year'), ['fund_year' => ''])) }}" class="btn btn-sm {{ empty($fundYear) ? 'btn-primary' : 'btn-outline-secondary' }} fw-bold" style="font-size: 12px;">
+                    Akumulasi Semua
+                </a>
+                @for($y = date('Y') - 1; $y <= date('Y'); $y++)
+                    <a href="{{ route('dana-transit.index', array_merge(request()->except('fund_year'), ['fund_year' => $y])) }}" class="btn btn-sm {{ (int)($fundYear ?? 0) === $y ? 'btn-primary' : 'btn-outline-secondary' }} fw-bold" style="font-size: 12px;">
+                        {{ $y }}
+                    </a>
+                @endfor
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle mb-0" style="font-size: 13px;">
+                    <thead class="table-light text-center align-middle">
+                        <tr>
+                            <th width="4%">NO</th>
+                            <th width="24%" class="text-start">KETERANGAN POS DANA (AKUN)</th>
+                            <th width="15%">AWAL {{ $fundYear ? $fundYear : 'TAHUN' }}</th>
+                            <th width="15%">PENGGUNAAN (KELUAR KAS)</th>
+                            <th width="15%">SHU DESEMBER / PENAMBAHAN</th>
+                            <th width="15%">AKHIR {{ $fundYear ? $fundYear : 'TAHUN' }} (DI KAS)</th>
+                            <th width="12%">AKSI / CEK</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($specialFundSummary['items'] as $idx => $fund)
+                        <tr class="{{ (string)($accountFilter ?? '') === (string)$fund['account_id'] ? 'table-primary' : '' }}">
+                            <td class="text-center fw-bold">{{ $idx + 1 }}</td>
+                            <td>
+                                <a href="{{ route('dana-transit.index', ['account_id' => $fund['account_id']]) }}" class="text-decoration-none fw-bold" style="color: var(--smancir-blue);">
+                                    {{ strtoupper($fund['name']) }}
+                                </a>
+                                <div class="text-muted" style="font-size: 11px;">
+                                    Kode COA: <span class="badge bg-light text-dark border">{{ $fund['code'] }}</span>
+                                    &bull; {{ $fund['category'] === 'equity' ? 'Ekuitas / Cadangan' : 'Dana Alokasi SHU (Kewajiban)' }}
+                                </div>
+                            </td>
+                            <td class="text-end fw-semibold">
+                                {{ $fund['saldo_awal'] > 0 ? 'Rp ' . number_format($fund['saldo_awal'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="text-end fw-semibold text-danger">
+                                {{ $fund['penggunaan'] > 0 ? 'Rp ' . number_format($fund['penggunaan'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="text-end fw-semibold text-success">
+                                {{ $fund['alokasi_shu'] > 0 ? 'Rp ' . number_format($fund['alokasi_shu'], 0, ',', '.') : '-' }}
+                            </td>
+                            <td class="text-end fw-bold {{ $fund['saldo_akhir'] >= 0 ? 'text-primary' : 'text-danger' }}" style="background-color: rgba(37, 99, 235, 0.04);">
+                                Rp {{ number_format($fund['saldo_akhir'], 0, ',', '.') }}
+                            </td>
+                            <td class="text-center">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{{ route('dana-transit.index', ['account_id' => $fund['account_id']]) }}" class="btn btn-outline-primary fw-bold" title="Cek Riwayat Transaksi {{ $fund['name'] }}">
+                                        <i class="fa-solid fa-magnifying-glass"></i> Cek
+                                    </a>
+                                    <button type="button" class="btn btn-outline-success fw-bold dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" title="Catat Alokasi atau Penggunaan">
+                                        <i class="fa-solid fa-plus"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end" style="font-size: 12px;">
+                                        <li>
+                                            <button type="button" class="dropdown-item fw-semibold" onclick="openModalTransitWithPreset('alokasi_awal', '{{ $fund['account_id'] }}', 'Saldo Awal {{ $fund['name'] }}')">
+                                                <i class="fa-solid fa-flag text-primary me-2"></i>Catat Saldo Awal (Di Dalam Kas)
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item fw-semibold" onclick="openModalTransitWithPreset('alokasi_shu', '{{ $fund['account_id'] }}', 'Alokasi SHU Desember - {{ $fund['name'] }}')">
+                                                <i class="fa-solid fa-plus-circle text-success me-2"></i>Catat Penambahan SHU Desember (Di Dalam Kas)
+                                            </button>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <button type="button" class="dropdown-item fw-semibold text-danger" onclick="openModalTransitWithPreset('penggunaan_dana', '{{ $fund['account_id'] }}', 'Penggunaan {{ $fund['name'] }} untuk ')">
+                                                <i class="fa-solid fa-hand-holding-dollar text-danger me-2"></i>Catat Penggunaan / Pencairan Dana (Keluar Kas)
+                                            </button>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td colspan="2" class="text-end">JUMLAH POS DANA KHUSUS DI DALAM KAS</td>
+                            <td class="text-end">Rp {{ number_format($specialFundSummary['totals']['saldo_awal'], 0, ',', '.') }}</td>
+                            <td class="text-end text-danger">Rp {{ number_format($specialFundSummary['totals']['penggunaan'], 0, ',', '.') }}</td>
+                            <td class="text-end text-success">Rp {{ number_format($specialFundSummary['totals']['alokasi_shu'], 0, ',', '.') }}</td>
+                            <td class="text-end text-primary fs-6">Rp {{ number_format($specialFundSummary['totals']['saldo_akhir'], 0, ',', '.') }}</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+        <div class="card-footer bg-light border-top py-2 px-3" style="font-size: 11.5px;">
+            <i class="fa-solid fa-circle-info text-primary me-1"></i>
+            <strong>Cara Kerja Sesuai Standar Akuntansi Koperasi:</strong>
+            Saat mencatat <strong>Saldo Awal</strong> atau <strong>Alokasi SHU Desember</strong> pada pos dana (misal <em>Dana Pendidikan</em>), sistem hanya mencatat pengikatan/alokasi dana (<em>Earmarked Fund</em>) di buku besar tanpa menggandakan nominal Kas Utama. Saat dana tersebut dipakai (<strong>Penggunaan Dana</strong>), barulah saldo <em>Dana Pendidikan</em> dan <em>Kas Utama</em> berkurang bersamaan.
         </div>
     </div>
 </div>
@@ -145,7 +374,7 @@
                 </thead>
                 <tbody>
                     @forelse($transaksis as $index => $transaksi)
-                    <tr class="{{ $transaksi->jenis == 'masuk' ? 'table-success-light' : 'table-danger-light' }}" @if($transaksi->exclude_mode === 'all') style="opacity: 0.75;" @endif>
+                    <tr class="{{ $transaksi->isNonCashAllocation() ? 'table-info-light' : ($transaksi->jenis == 'masuk' ? 'table-success-light' : 'table-danger-light') }}" @if($transaksi->exclude_mode === 'all') style="opacity: 0.75;" @endif>
                         <td><input type="checkbox" value="{{ $transaksi->id }}" class="form-check-input rowCheckbox"></td>
                         <td>{{ $transaksis->firstItem() + $index }}</td>
                         <td>
@@ -153,21 +382,36 @@
                             <div class="text-muted" style="font-size: 11px;">{{ date('H:i', strtotime($transaksi->waktu_transaksi)) }}</div>
                         </td>
                         <td>
-                            @if($transaksi->jenis == 'masuk')
+                            @if($transaksi->isNonCashAllocation())
+                                <span class="badge bg-primary"><i class="fa-solid fa-bookmark me-1"></i>Alokasi Pos</span>
+                            @elseif($transaksi->jenis == 'masuk')
                                 <span class="badge bg-success">Masuk</span>
                             @else
                                 <span class="badge bg-danger">Keluar</span>
                             @endif
                         </td>
                         <td>
-                            <span class="badge bg-secondary text-capitalize">{{ $transaksi->sumber }}</span>
+                            @if($transaksi->sumber === 'alokasi_awal')
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Saldo Awal Dana</span>
+                            @elseif($transaksi->sumber === 'alokasi_shu')
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">Alokasi SHU</span>
+                            @elseif($transaksi->sumber === 'penggunaan_dana')
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Penggunaan Dana</span>
+                            @else
+                                <span class="badge bg-secondary text-capitalize">{{ $transaksi->sumber }}</span>
+                            @endif
                         </td>
-                        <td class="fw-bold text-{{ $transaksi->jenis == 'masuk' ? 'success' : 'danger' }}">
+                        <td class="fw-bold {{ $transaksi->isNonCashAllocation() ? 'text-primary' : ($transaksi->jenis == 'masuk' ? 'text-success' : 'text-danger') }}">
                             @if($transaksi->exclude_mode === 'all')
                                 <span class="text-decoration-line-through text-muted" style="opacity: 0.7;">
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
                                 </span>
                                 <span class="badge bg-danger text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Abaikan Semua</span>
+                            @elseif($transaksi->isNonCashAllocation())
+                                <span>
+                                    Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
+                                </span>
+                                <span class="badge bg-primary text-white d-block mt-1 fw-semibold" style="font-size: 10px; width: fit-content;">Pencatatan Dana (Tetap di Kas)</span>
                             @elseif($transaksi->exclude_mode === 'dashboard')
                                 <span>
                                     Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}
@@ -191,8 +435,10 @@
                             @elseif($transaksi->exclude_mode === 'journal')
                                 <span class="badge bg-light text-info border" style="font-size: 11px;">Tanpa Jurnal (Dashboard Saja)</span>
                             @elseif($transaksi->account)
-                                <div class="fw-bold" style="font-size: 12px; color: var(--smancir-blue);">{{ $transaksi->account->code }}</div>
-                                <div class="text-muted" style="font-size: 11px;">{{ $transaksi->account->name }}</div>
+                                <a href="{{ route('dana-transit.index', ['account_id' => $transaksi->accounting_account_id]) }}" class="text-decoration-none">
+                                    <div class="fw-bold" style="font-size: 12px; color: var(--smancir-blue);">{{ $transaksi->account->code }}</div>
+                                    <div class="text-muted" style="font-size: 11px;">{{ $transaksi->account->name }}</div>
+                                </a>
                             @elseif($transaksi->sumber == 'manual')
                                 <span class="badge bg-warning text-dark">Belum diset</span>
                             @else
@@ -205,6 +451,8 @@
                                     <button class="btn btn-outline-secondary btn-sm dropdown-toggle fw-bold px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Ubah Status Perhitungan">
                                         @if($transaksi->exclude_mode === 'none')
                                             <i class="fa-solid fa-calculator text-success"></i>
+                                        @elseif($transaksi->exclude_mode === 'alokasi_dana')
+                                            <i class="fa-solid fa-bookmark text-primary"></i>
                                         @elseif($transaksi->exclude_mode === 'dashboard')
                                             <i class="fa-solid fa-gauge-high text-warning"></i>
                                         @elseif($transaksi->exclude_mode === 'journal')
@@ -220,7 +468,17 @@
                                                 @method('PATCH')
                                                 <input type="hidden" name="exclude_mode" value="none">
                                                 <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'none') active @endif" style="font-size: 13px;">
-                                                    <i class="fa-solid fa-calculator me-2 text-success"></i> Hitung di Dashboard & Laporan
+                                                    <i class="fa-solid fa-calculator me-2 text-success"></i> Hitung di Dashboard & Laporan (Kas Fisik)
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="exclude_mode" value="alokasi_dana">
+                                                <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'alokasi_dana') active @endif" style="font-size: 13px;">
+                                                    <i class="fa-solid fa-bookmark me-2 text-primary"></i> Alokasi Dana di Dalam Kas (Tanpa Tambah Kas)
                                                 </button>
                                             </form>
                                         </li>
@@ -259,7 +517,7 @@
                                 <button type="button" class="btn btn-outline-warning btn-sm fw-bold px-2" title="Edit" data-bs-toggle="modal" data-bs-target="#modalEditTransit{{ $transaksi->id }}">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <form action="{{ route('dana-transit.destroy', $transaksi->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ $transaksi->sumber == 'manual' ? 'Hapus transaksi ini?' : 'PERINGATAN: Ini adalah transaksi sistem. Hapus transaksi ini?' }}')">
+                                <form action="{{ route('dana-transit.destroy', $transaksi->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana']) ? 'Hapus transaksi ini?' : 'PERINGATAN: Ini adalah transaksi sistem. Hapus transaksi ini?' }}')">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-outline-danger btn-sm fw-bold px-2" title="Hapus">
@@ -280,17 +538,27 @@
                                                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                             </div>
                                             <div class="modal-body text-start">
-                                                @if($transaksi->sumber != 'manual')
+                                                @if(!in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana']))
                                                     <div class="alert alert-warning py-2 mb-3" style="font-size: 12px;">
                                                         <i class="fa-solid fa-triangle-exclamation me-1"></i> Transaksi ini berasal dari sistem ({{ $transaksi->sumber }}). Mengedit di sini tidak akan mengubah data di modul asalnya.
+                                                    </div>
+                                                @else
+                                                    <div class="mb-3">
+                                                        <label class="form-label fw-bold text-primary" style="font-size:13px;">Kategori Pencatatan</label>
+                                                        <select name="kategori_pencatatan" class="form-select kategori-pencatatan-select" data-jenis-target="editJenis{{ $transaksi->id }}" data-exclude-target="exclude_mode{{ $transaksi->id }}">
+                                                            <option value="sirkulasi_kas" {{ $transaksi->sumber === 'manual' && $transaksi->exclude_mode !== 'alokasi_dana' ? 'selected' : '' }}>1. Transaksi Kas Masuk / Keluar Biasa (Sirkulasi Fisik)</option>
+                                                            <option value="alokasi_awal" {{ $transaksi->sumber === 'alokasi_awal' ? 'selected' : '' }}>2. Pencatatan Saldo Awal Pos Dana Khusus (Hanya Pencatatan — Dana Tetap di Kas)</option>
+                                                            <option value="alokasi_shu" {{ $transaksi->sumber === 'alokasi_shu' || ($transaksi->sumber === 'manual' && $transaksi->exclude_mode === 'alokasi_dana') ? 'selected' : '' }}>3. Pencatatan Alokasi SHU Desember ke Pos Dana (Hanya Pencatatan — Dana Tetap di Kas)</option>
+                                                            <option value="penggunaan_dana" {{ $transaksi->sumber === 'penggunaan_dana' ? 'selected' : '' }}>4. Penggunaan / Pencairan Pos Dana Khusus (Keluar dari Kas & Potong Saldo Dana)</option>
+                                                        </select>
                                                     </div>
                                                 @endif
                                                 
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Jenis Transaksi</label>
-                                                    <select name="jenis" class="form-select" required>
-                                                        <option value="masuk" {{ $transaksi->jenis == 'masuk' ? 'selected' : '' }}>Masuk (Penambahan Dana)</option>
-                                                        <option value="keluar" {{ $transaksi->jenis == 'keluar' ? 'selected' : '' }}>Keluar (Pengurangan Dana)</option>
+                                                    <select name="jenis" id="editJenis{{ $transaksi->id }}" class="form-select" required>
+                                                        <option value="masuk" {{ $transaksi->jenis == 'masuk' ? 'selected' : '' }}>Masuk (Penambahan Dana / Alokasi)</option>
+                                                        <option value="keluar" {{ $transaksi->jenis == 'keluar' ? 'selected' : '' }}>Keluar (Pengurangan Dana / Penggunaan)</option>
                                                     </select>
                                                 </div>
                                                 
@@ -306,27 +574,39 @@
                                                 </div>
 
                                                 <div class="mb-3">
-                                                    <label class="form-label fw-bold" style="font-size:14px;">Lawan Akun (Akun Jurnal)</label>
+                                                    <label class="form-label fw-bold" style="font-size:14px;">Lawan Akun / Pos Dana (Akun Jurnal)</label>
                                                     <select name="accounting_account_id" class="form-select" required>
                                                         <option value="" disabled>-- Pilih Akun --</option>
-                                                        @foreach($accounts as $acc)
-                                                            <option value="{{ $acc->id }}" {{ $transaksi->accounting_account_id == $acc->id ? 'selected' : '' }}>
-                                                                {{ $acc->code }} - {{ $acc->name }}
-                                                            </option>
-                                                        @endforeach
+                                                        <optgroup label="Pos Dana Alokasi SHU & Cadangan (Di Dalam Kas)">
+                                                            @foreach($specialFundAccounts as $sfa)
+                                                                <option value="{{ $sfa->id }}" {{ $transaksi->accounting_account_id == $sfa->id ? 'selected' : '' }}>
+                                                                    📌 {{ $sfa->code }} - {{ $sfa->name }}
+                                                                </option>
+                                                            @endforeach
+                                                        </optgroup>
+                                                        <optgroup label="Akun Lainnya (COA)">
+                                                            @foreach($accounts as $acc)
+                                                                @if(!in_array($acc->id, $specialIds))
+                                                                    <option value="{{ $acc->id }}" {{ $transaksi->accounting_account_id == $acc->id ? 'selected' : '' }}>
+                                                                        {{ $acc->code }} - {{ $acc->name }}
+                                                                    </option>
+                                                                @endif
+                                                            @endforeach
+                                                        </optgroup>
                                                     </select>
-                                                    <div class="form-text" style="font-size: 11px;">Pilih akun yang akan berpasangan dengan Kas Utama di Jurnal Umum.</div>
+                                                    <div class="form-text" style="font-size: 11px;">Pilih Pos Dana Khusus (misal 2.1.5 Dana Pendidikan) atau akun jurnal lainnya.</div>
                                                 </div>
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Status Perhitungan & Penjumlahan</label>
                                                     <select name="exclude_mode" id="exclude_mode{{ $transaksi->id }}" class="form-select" required>
-                                                        <option value="none" {{ $transaksi->exclude_mode === 'none' ? 'selected' : '' }}>Hitung di Dashboard & Laporan Keuangan</option>
+                                                        <option value="none" {{ $transaksi->exclude_mode === 'none' ? 'selected' : '' }}>Hitung di Dashboard & Laporan Keuangan (Kas Fisik)</option>
+                                                        <option value="alokasi_dana" {{ $transaksi->exclude_mode === 'alokasi_dana' ? 'selected' : '' }}>Alokasi Dana di Dalam Kas (Hanya Pencatatan Pos Dana — Tanpa Tambah Kas Fisik)</option>
                                                         <option value="dashboard" {{ $transaksi->exclude_mode === 'dashboard' ? 'selected' : '' }}>Abaikan Penjumlahan di Dashboard Saja</option>
                                                         <option value="journal" {{ $transaksi->exclude_mode === 'journal' ? 'selected' : '' }}>Muncul di Dashboard Saja (Tanpa Jurnal)</option>
                                                         <option value="all" {{ $transaksi->exclude_mode === 'all' ? 'selected' : '' }}>Abaikan di Dashboard & Semua Laporan Keuangan</option>
                                                     </select>
                                                     <div class="form-text" style="font-size: 11px;">
-                                                        Tentukan apakah transaksi ini harus dijumlahkan pada dashboard atau seluruh laporan keuangan.
+                                                        Pilih <strong>Alokasi Dana di Dalam Kas</strong> jika uangnya sudah ada di Kas Utama dan hanya ingin mencatat saldo pos dananya (misal Dana Pendidikan).
                                                     </div>
                                                 </div>
                                                 <div class="mb-3">
@@ -371,19 +651,29 @@
             @csrf
             <div class="modal-content" style="border-radius: 12px;">
                 <div class="modal-header border-bottom-0 pb-0">
-                    <h5 class="modal-title fw-bold">Input Dana Transit Manual</h5>
+                    <h5 class="modal-title fw-bold" id="modalTambahTransitTitle">Input Dana Transit & Pos Dana</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-info py-2" style="font-size: 13px;">
-                        Gunakan input manual ini untuk dana tak terduga, penambahan saldo sirkulasi dari sumber luar, atau penyesuaian.
+                    <div class="alert alert-info py-2 mb-3" id="modalTambahTransitHelp" style="font-size: 12px;">
+                        Pilih <strong>Kategori Pencatatan</strong> di bawah ini: apakah untuk transaksi kas fisik masuk/keluar, atau untuk mencatat alokasi/penggunaan <strong>Pos Dana Khusus</strong> (seperti Dana Pendidikan, Dana Sosial, Dana Cadangan) yang uangnya berada di dalam Kas.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-primary" style="font-size:13.5px;">Kategori Pencatatan</label>
+                        <select name="kategori_pencatatan" id="addKategoriPencatatan" class="form-select border-primary-subtle fw-semibold kategori-pencatatan-select" data-jenis-target="addJenisTransaksi" data-exclude-target="addExcludeMode">
+                            <option value="sirkulasi_kas">1. Transaksi Kas Masuk / Keluar Biasa (Sirkulasi Fisik)</option>
+                            <option value="alokasi_awal">2. Pencatatan Saldo Awal Pos Dana Khusus (Hanya Pencatatan — Dana Tetap di Kas)</option>
+                            <option value="alokasi_shu">3. Pencatatan Alokasi SHU Desember ke Pos Dana (Hanya Pencatatan — Dana Tetap di Kas)</option>
+                            <option value="penggunaan_dana">4. Penggunaan / Pencairan Pos Dana Khusus (Keluar dari Kas & Potong Saldo Dana)</option>
+                        </select>
                     </div>
                     
                     <div class="mb-3">
                         <label class="form-label" style="font-size:14px; font-weight:600;">Jenis Transaksi</label>
-                        <select name="jenis" class="form-select" required>
-                            <option value="masuk">Masuk (Penambahan Dana)</option>
-                            <option value="keluar">Keluar (Pengurangan Dana)</option>
+                        <select name="jenis" id="addJenisTransaksi" class="form-select" required>
+                            <option value="masuk">Masuk (Penambahan Dana / Pencatatan Alokasi)</option>
+                            <option value="keluar">Keluar (Pengurangan Dana / Penggunaan Dana)</option>
                         </select>
                     </div>
                     
@@ -394,37 +684,47 @@
 
                     <div class="mb-3">
                         <label class="form-label" style="font-size:14px; font-weight:600;">Nominal (Rp)</label>
-                        <input type="text" class="form-control format-rupiah" data-target="realNominalTransit" required>
+                        <input type="text" class="form-control format-rupiah" id="addNominalDisplay" data-target="realNominalTransit" required>
                         <input type="hidden" name="jumlah" id="realNominalTransit" required>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label" style="font-size:14px; font-weight:600;">Lawan Akun (Akun Jurnal)</label>
-                        <select name="accounting_account_id" class="form-select" required>
-                            <option value="" selected disabled>-- Pilih Akun --</option>
-                            @foreach($accounts as $acc)
-                                <option value="{{ $acc->id }}">{{ $acc->code }} - {{ $acc->name }}</option>
-                            @endforeach
+                        <label class="form-label" style="font-size:14px; font-weight:600;">Lawan Akun / Pos Dana (Akun Jurnal)</label>
+                        <select name="accounting_account_id" id="addAccountId" class="form-select" required>
+                            <option value="" selected disabled>-- Pilih Akun / Pos Dana --</option>
+                            <optgroup label="Pos Dana Alokasi SHU & Cadangan (Mengendap di Kas)">
+                                @foreach($specialFundAccounts as $sfa)
+                                    <option value="{{ $sfa->id }}">📌 {{ $sfa->code }} - {{ $sfa->name }}</option>
+                                @endforeach
+                            </optgroup>
+                            <optgroup label="Akun Lainnya (Bagan Akun / COA)">
+                                @foreach($accounts as $acc)
+                                    @if(!in_array($acc->id, $specialIds))
+                                        <option value="{{ $acc->id }}">{{ $acc->code }} - {{ $acc->name }}</option>
+                                    @endif
+                                @endforeach
+                            </optgroup>
                         </select>
                         <div class="form-text" style="font-size: 11px;">
-                            Contoh: Untuk **Pengeluaran ATK**, pilih akun **Beban ATK**.
+                            Untuk mencatat/menggunakan <strong>Dana Pendidikan</strong>, pilih akun <strong>2.1.5 - Dana Pendidikan</strong>.
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold" style="font-size:14px;">Status Perhitungan & Penjumlahan</label>
-                        <select name="exclude_mode" id="exclude_mode" class="form-select" required>
-                            <option value="none" selected>Hitung di Dashboard & Laporan Keuangan</option>
+                        <select name="exclude_mode" id="addExcludeMode" class="form-select" required>
+                            <option value="none" selected>Hitung di Dashboard & Laporan Keuangan (Kas Fisik)</option>
+                            <option value="alokasi_dana">Alokasi Dana di Dalam Kas (Hanya Pencatatan Pos Dana — Tanpa Tambah Kas Fisik)</option>
                             <option value="dashboard">Abaikan Penjumlahan di Dashboard Saja</option>
                             <option value="journal">Muncul di Dashboard Saja (Tanpa Jurnal)</option>
                             <option value="all">Abaikan di Dashboard & Semua Laporan Keuangan</option>
                         </select>
                         <div class="form-text" style="font-size: 11px;">
-                            Tentukan apakah transaksi ini harus dijumlahkan pada dashboard atau seluruh laporan keuangan.
+                            Otomatis disesuaikan dengan Kategori Pencatatan di atas.
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" style="font-size:14px; font-weight:600;">Keterangan</label>
-                        <textarea name="keterangan" class="form-control" rows="3" placeholder="Contoh: Dana awal sirkulasi / Pembelian ATK mendadak..." required></textarea>
+                        <textarea name="keterangan" id="addKeterangan" class="form-control" rows="3" placeholder="Contoh: Saldo Awal Dana Pendidikan 2025 / Penggunaan Dana Pendidikan untuk pelatihan..." required></textarea>
                     </div>
                     <div class="d-flex justify-content-end mt-4">
                         <button type="submit" class="btn btn-primary btn-primary-custom px-4 fw-bold">Simpan Transaksi</button>
@@ -449,7 +749,12 @@
                 <ul class="dropdown-menu">
                     <li>
                         <button type="button" onclick="submitBulkAction('none')" class="dropdown-item fw-bold" style="font-size: 13px;">
-                            <i class="fa-solid fa-calculator me-2 text-success"></i> Hitung di Dashboard & Laporan
+                            <i class="fa-solid fa-calculator me-2 text-success"></i> Hitung di Dashboard & Laporan (Kas Fisik)
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" onclick="submitBulkAction('alokasi_dana')" class="dropdown-item fw-bold" style="font-size: 13px;">
+                            <i class="fa-solid fa-bookmark me-2 text-primary"></i> Alokasi Dana di Dalam Kas (Tanpa Tambah Kas)
                         </button>
                     </li>
                     <li>
@@ -484,7 +789,58 @@
 </form>
 
 <script>
+function applyKategoriPencatatanRules(selectEl) {
+    const val = selectEl.value;
+    const jenisId = selectEl.getAttribute('data-jenis-target');
+    const excludeId = selectEl.getAttribute('data-exclude-target');
+    const jenisEl = document.getElementById(jenisId);
+    const excludeEl = document.getElementById(excludeId);
+
+    if (!jenisEl || !excludeEl) return;
+
+    if (val === 'alokasi_awal' || val === 'alokasi_shu') {
+        jenisEl.value = 'masuk';
+        excludeEl.value = 'alokasi_dana';
+    } else if (val === 'penggunaan_dana') {
+        jenisEl.value = 'keluar';
+        excludeEl.value = 'none';
+    } else if (val === 'sirkulasi_kas') {
+        if (excludeEl.value === 'alokasi_dana') {
+            excludeEl.value = 'none';
+        }
+    }
+}
+
+function openModalTransitWithPreset(kategori, accountId, defaultKeterangan = '') {
+    const katEl = document.getElementById('addKategoriPencatatan');
+    const accEl = document.getElementById('addAccountId');
+    const ketEl = document.getElementById('addKeterangan');
+
+    if (katEl) {
+        katEl.value = kategori;
+        applyKategoriPencatatanRules(katEl);
+    }
+    if (accEl && accountId) {
+        accEl.value = accountId;
+    }
+    if (ketEl && defaultKeterangan) {
+        ketEl.value = defaultKeterangan;
+    }
+
+    const modalEl = document.getElementById('modalTambahTransit');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.kategori-pencatatan-select').forEach(sel => {
+        sel.addEventListener('change', function() {
+            applyKategoriPencatatanRules(this);
+        });
+    });
+
     // Toggle date range inputs based on selected period
     const filterPeriode = document.getElementById('filterPeriode');
     const dateRangeInputs = document.querySelectorAll('.date-range-inputs');
@@ -566,7 +922,9 @@ function submitBulkAction(action) {
     if (action === 'delete') {
         confirmMsg = 'Apakah Anda yakin ingin menghapus semua transaksi terpilih secara massal?\nJurnal transaksi yang bersangkutan juga akan dihapus bersih.';
     } else if (action === 'none') {
-        confirmMsg = 'Hitung kembali semua transaksi terpilih dalam dashboard & semua laporan keuangan?';
+        confirmMsg = 'Hitung kembali semua transaksi terpilih dalam dashboard & semua laporan keuangan (sebagai arus kas fisik)?';
+    } else if (action === 'alokasi_dana') {
+        confirmMsg = 'Ubah semua transaksi terpilih menjadi Alokasi Dana di Dalam Kas (hanya mencatat pos dana tanpa menambah kas fisik)?';
     } else if (action === 'dashboard') {
         confirmMsg = 'Abaikan penjumlahan di dashboard saja untuk semua transaksi terpilih?';
     } else if (action === 'journal') {
@@ -600,5 +958,6 @@ function submitBulkAction(action) {
 <style>
     .table-success-light { background-color: rgba(25, 135, 84, 0.05); }
     .table-danger-light { background-color: rgba(220, 53, 69, 0.05); }
+    .table-info-light { background-color: rgba(37, 99, 235, 0.05); }
 </style>
 @endsection
