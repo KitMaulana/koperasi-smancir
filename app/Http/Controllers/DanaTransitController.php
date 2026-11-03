@@ -49,7 +49,11 @@ class DanaTransitController extends Controller
         }
 
         $specialFundCodes = array_keys(DanaTransit::SPECIAL_FUND_ACCOUNTS);
-        $specialFundAccountIds = \App\Models\AccountingAccount::whereIn('code', $specialFundCodes)->pluck('id')->toArray();
+        $specialFundNames = array_column(DanaTransit::SPECIAL_FUND_ACCOUNTS, 'name');
+        $specialFundAccountIds = \App\Models\AccountingAccount::whereIn('name', $specialFundNames)
+            ->orWhereIn('code', $specialFundCodes)
+            ->pluck('id')
+            ->toArray();
 
         $applyCommonFilters = function ($q) use ($statusHitung, $accountFilter, $specialFundAccountIds, $search, $startDate, $endDate) {
             if ($statusHitung === 'dihitung' || $statusHitung === 'none') {
@@ -104,7 +108,7 @@ class DanaTransitController extends Controller
         $totalMasuk = (clone $totalsQuery)
             ->where('jenis', 'masuk')
             ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
-            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu'])
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'])
             ->where('exclude_calculation', false)
             ->sum('jumlah');
 
@@ -115,13 +119,14 @@ class DanaTransitController extends Controller
             ->where('exclude_calculation', false)
             ->where(function ($sq) {
                 $sq->where('exclude_mode', 'alokasi_dana')
-                   ->orWhereIn('sumber', ['alokasi_awal', 'alokasi_shu']);
+                   ->orWhereIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir']);
             })
             ->sum('jumlah');
 
+        // Total Kas Keluar Fisik (tidak menghitung penggunaan historis yang berstatus alokasi_dana)
         $totalKeluar = (clone $totalsQuery)
             ->where('jenis', 'keluar')
-            ->where('exclude_mode', '!=', 'all')
+            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
             ->where('exclude_calculation', false)
             ->sum('jumlah');
 
@@ -138,26 +143,35 @@ class DanaTransitController extends Controller
             $penambahanSelected = (clone $totalsQuery)
                 ->where('jenis', 'masuk')
                 ->where('exclude_mode', '!=', 'all')
-                ->where('sumber', '!=', 'alokasi_awal')
+                ->whereNotIn('sumber', ['alokasi_awal', 'penyesuaian_akhir'])
                 ->sum('jumlah');
-            $penggunaanSelected = $totalKeluar;
+            $penyesuaianSelected = (clone $totalsQuery)
+                ->where('jenis', 'masuk')
+                ->where('exclude_mode', '!=', 'all')
+                ->where('sumber', 'penyesuaian_akhir')
+                ->sum('jumlah');
+            $penggunaanSelected = (clone $totalsQuery)
+                ->where('jenis', 'keluar')
+                ->where('exclude_mode', '!=', 'all')
+                ->where('exclude_calculation', false)
+                ->sum('jumlah');
             $selectedAccountStats = [
                 'name' => $selectedAccountObj ? ($selectedAccountObj->code . ' - ' . $selectedAccountObj->name) : 'Seluruh Pos Dana Khusus (8 Dana SHU & Cadangan)',
                 'saldo_awal' => round($awalSelected),
                 'alokasi_shu' => round($penambahanSelected),
                 'penggunaan' => round($penggunaanSelected),
-                'saldo_akhir' => round($awalSelected + $penambahanSelected - $penggunaanSelected),
+                'saldo_akhir' => round($awalSelected + $penambahanSelected + $penyesuaianSelected - $penggunaanSelected),
             ];
         }
 
         // Saldo Kas Transit Sirkulasi Keseluruhan (Global Cash Pool)
         $globalCashMasuk = DanaTransit::where('jenis', 'masuk')
             ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
-            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu'])
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'])
             ->where('exclude_calculation', false)
             ->sum('jumlah');
         $globalCashKeluar = DanaTransit::where('jenis', 'keluar')
-            ->where('exclude_mode', '!=', 'all')
+            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
             ->where('exclude_calculation', false)
             ->sum('jumlah');
         $saldoTransit = ($accountFilter === 'semua') ? ($totalMasuk - $totalKeluar) : ($globalCashMasuk - $globalCashKeluar);
@@ -171,7 +185,7 @@ class DanaTransitController extends Controller
             ->orderBy('code', 'asc')
             ->get();
 
-        $specialFundAccounts = \App\Models\AccountingAccount::whereIn('code', $specialFundCodes)
+        $specialFundAccounts = \App\Models\AccountingAccount::whereIn('id', $specialFundAccountIds)
             ->orderBy('code', 'asc')
             ->get();
 

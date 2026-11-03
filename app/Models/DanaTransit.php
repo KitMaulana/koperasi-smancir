@@ -39,43 +39,43 @@ class DanaTransit extends Model
      * Dana secara fisik tetap berada di dalam Kas Utama / Sirkulasi, namun dicatat peruntukannya.
      */
     public const SPECIAL_FUND_ACCOUNTS = [
-        '2.1.2' => [
+        '2.2.1' => [
             'name' => 'Dana Jasa Simpanan',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
             'urutan' => 1,
         ],
-        '2.1.3' => [
+        '2.2.2' => [
             'name' => 'Dana Jasa Pinjaman',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
             'urutan' => 2,
         ],
-        '2.1.4' => [
+        '2.2.3' => [
             'name' => 'Dana Jasa Pengurus',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
             'urutan' => 3,
         ],
-        '2.1.5' => [
+        '2.2.4' => [
             'name' => 'Dana Pendidikan',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
             'urutan' => 4,
         ],
-        '2.1.6' => [
+        '2.2.5' => [
             'name' => 'Dana Kesejahteraan',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
             'urutan' => 5,
         ],
-        '2.1.7' => [
+        '2.2.6' => [
             'name' => 'Dana Sosial',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
             'urutan' => 6,
         ],
-        '2.1.8' => [
+        '2.2.7' => [
             'name' => 'Dana Pembangunan',
             'type' => 'Kewajiban',
             'normal_balance' => 'kredit',
@@ -104,13 +104,13 @@ class DanaTransit extends Model
      * dengan mode alokasi_dana sehingga TIDAK mengubah / menambah Saldo Kas Fisik yang sudah berjalan).
      */
     public const DEFAULT_2025_SPECIAL_FUND_DATA = [
-        '2.1.2' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Simpanan -> Akhir: 13.725.000
-        '2.1.3' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Pinjaman -> Akhir: 13.725.000
-        '2.1.4' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Pengurus -> Akhir: 13.725.000
-        '2.1.5' => ['awal' => 17738400, 'penggunaan' => 500000,   'shu_desember' => 2745000],  // Dana Pendidikan -> Akhir: 19.983.400
-        '2.1.6' => ['awal' => 2235900,  'penggunaan' => 2000000,  'shu_desember' => 2745000],  // Dana Kesejahteraan -> Akhir: 2.980.900
-        '2.1.7' => ['awal' => 5357950,  'penggunaan' => 1000000,  'shu_desember' => 1372500],  // Dana Sosial -> Akhir: 5.730.450
-        '2.1.8' => ['awal' => 5033950,  'penggunaan' => 0,        'shu_desember' => 1372500],  // Dana Pembangunan -> Akhir: 6.406.450
+        '2.2.1' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Simpanan -> Akhir: 13.725.000
+        '2.2.2' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Pinjaman -> Akhir: 13.725.000
+        '2.2.3' => ['awal' => 13225000, 'penggunaan' => 13225000, 'shu_desember' => 13725000], // Jasa Pengurus -> Akhir: 13.725.000
+        '2.2.4' => ['awal' => 17738400, 'penggunaan' => 500000,   'shu_desember' => 2745000],  // Dana Pendidikan -> Akhir: 19.983.400
+        '2.2.5' => ['awal' => 2235900,  'penggunaan' => 2000000,  'shu_desember' => 2745000],  // Dana Kesejahteraan -> Akhir: 2.980.900
+        '2.2.6' => ['awal' => 5357950,  'penggunaan' => 1000000,  'shu_desember' => 1372500],  // Dana Sosial -> Akhir: 5.730.450
+        '2.2.7' => ['awal' => 5033950,  'penggunaan' => 0,        'shu_desember' => 1372500],  // Dana Pembangunan -> Akhir: 6.406.450
         '3.1.4' => ['awal' => 86902200, 'penggunaan' => 0,        'shu_desember' => 5490000, 'penyesuaian_akhir' => 1550000],  // Dana Cadangan -> Akhir: 93.942.200
     ];
 
@@ -118,7 +118,7 @@ class DanaTransit extends Model
 
     /**
      * Pastikan seluruh akun Pos Dana Khusus Koperasi sudah tersedia di tabel accounting_accounts,
-     * serta otomatis mengisi data Laporan Penjelasan Neraca 2025 jika belum ada data pos dana sama sekali.
+     * serta otomatis mengisi data Laporan Penjelasan Neraca 2025 per masing-masing pos dana jika belum terisi.
      */
     public static function ensureSpecialFundAccounts(): void
     {
@@ -130,14 +130,37 @@ class DanaTransit extends Model
         try {
             $accountMap = [];
             foreach (self::SPECIAL_FUND_ACCOUNTS as $code => $meta) {
-                $acc = AccountingAccount::firstOrCreate(
-                    ['code' => $code],
-                    [
-                        'name' => $meta['name'],
-                        'type' => $meta['type'],
-                        'normal_balance' => $meta['normal_balance'],
-                    ]
-                );
+                // Cari berdasarkan nama terlebih dahulu agar tidak bentrok dengan kode akun lama (misal 2.1.2 HUTANG)
+                $acc = AccountingAccount::where('name', $meta['name'])->first();
+                if ($acc) {
+                    if ($acc->code !== $code && !AccountingAccount::where('code', $code)->where('id', '!=', $acc->id)->exists()) {
+                        $acc->code = $code;
+                        $acc->save();
+                    }
+                } else {
+                    $existingByCode = AccountingAccount::where('code', $code)->first();
+                    if ($existingByCode && strtolower(trim($existingByCode->name)) === strtolower(trim($meta['name']))) {
+                        $acc = $existingByCode;
+                    } elseif (!$existingByCode) {
+                        $acc = AccountingAccount::create([
+                            'code' => $code,
+                            'name' => $meta['name'],
+                            'type' => $meta['type'],
+                            'normal_balance' => $meta['normal_balance'],
+                        ]);
+                    } else {
+                        // Jika kode sudah dipakai akun lain (misal akun kustom), gunakan kode alternatif
+                        $altCode = $code . '.1';
+                        $acc = AccountingAccount::firstOrCreate(
+                            ['code' => $altCode],
+                            [
+                                'name' => $meta['name'],
+                                'type' => $meta['type'],
+                                'normal_balance' => $meta['normal_balance'],
+                            ]
+                        );
+                    }
+                }
                 $accountMap[$code] = $acc;
             }
 
@@ -150,21 +173,22 @@ class DanaTransit extends Model
                 ]
             );
 
-            // Jika belum ada satupun transaksi pada ke-8 akun Pos Dana Khusus,
-            // otomatis masukkan data Laporan Penjelasan Neraca Per 31 Desember 2025 (tanpa mengubah Kas Fisik)
-            $specialAccountIds = collect($accountMap)->pluck('id')->all();
-            $hasExistingSpecialFundRows = self::withoutGlobalScopes()
-                ->whereIn('accounting_account_id', $specialAccountIds)
-                ->exists();
+            // Cek per masing-masing akun Pos Dana Khusus:
+            // Jika akun pos dana tersebut belum memiliki transaksi Saldo Awal 2025 (alokasi_awal),
+            // otomatis masukkan data Laporan Penjelasan Neraca Per 31 Desember 2025 (tanpa mengubah Kas Fisik).
+            $accService = app(\App\Services\AccountingService::class);
+            foreach (self::DEFAULT_2025_SPECIAL_FUND_DATA as $code => $vals) {
+                $acc = $accountMap[$code] ?? null;
+                if (!$acc) {
+                    continue;
+                }
 
-            if (!$hasExistingSpecialFundRows) {
-                $accService = app(\App\Services\AccountingService::class);
-                foreach (self::DEFAULT_2025_SPECIAL_FUND_DATA as $code => $vals) {
-                    $acc = $accountMap[$code] ?? null;
-                    if (!$acc) {
-                        continue;
-                    }
+                $has2025InitialForThisAccount = self::withoutGlobalScopes()
+                    ->where('accounting_account_id', $acc->id)
+                    ->whereIn('sumber', ['alokasi_awal', 'alokasi_shu'])
+                    ->exists();
 
+                if (!$has2025InitialForThisAccount) {
                     if (!empty($vals['awal']) && $vals['awal'] > 0) {
                         $dtAwal = self::create([
                             'jenis' => 'masuk',
@@ -220,25 +244,24 @@ class DanaTransit extends Model
                         ]);
                         $accService->recordDanaTransitManual($dtAdj);
                     }
-                }
-            } elseif (isset($accountMap['3.1.4'])) {
-                $cadanganAcc = $accountMap['3.1.4'];
-                $hasCadanganAdj = self::withoutGlobalScopes()
-                    ->where('accounting_account_id', $cadanganAcc->id)
-                    ->where('sumber', 'penyesuaian_akhir')
-                    ->exists();
-                if (!$hasCadanganAdj) {
-                    $dtAdj = self::create([
-                        'jenis' => 'masuk',
-                        'jumlah' => 1550000,
-                        'sumber' => 'penyesuaian_akhir',
-                        'accounting_account_id' => $cadanganAcc->id,
-                        'exclude_calculation' => false,
-                        'exclude_mode' => 'alokasi_dana',
-                        'keterangan' => 'Penyesuaian Saldo Akhir Tahun 2025 - Dana Cadangan (Sesuai Laporan Penjelasan Neraca)',
-                        'waktu_transaksi' => '2025-12-31 19:00:00',
-                    ]);
-                    app(\App\Services\AccountingService::class)->recordDanaTransitManual($dtAdj);
+                } elseif (!empty($vals['penyesuaian_akhir']) && $vals['penyesuaian_akhir'] > 0) {
+                    $hasAdj = self::withoutGlobalScopes()
+                        ->where('accounting_account_id', $acc->id)
+                        ->where('sumber', 'penyesuaian_akhir')
+                        ->exists();
+                    if (!$hasAdj) {
+                        $dtAdj = self::create([
+                            'jenis' => 'masuk',
+                            'jumlah' => $vals['penyesuaian_akhir'],
+                            'sumber' => 'penyesuaian_akhir',
+                            'accounting_account_id' => $acc->id,
+                            'exclude_calculation' => false,
+                            'exclude_mode' => 'alokasi_dana',
+                            'keterangan' => 'Penyesuaian Saldo Akhir Tahun 2025 - ' . $acc->name . ' (Sesuai Laporan Penjelasan Neraca)',
+                            'waktu_transaksi' => '2025-12-31 19:00:00',
+                        ]);
+                        $accService->recordDanaTransitManual($dtAdj);
+                    }
                 }
             }
         } catch (\Throwable $e) {
@@ -254,7 +277,12 @@ class DanaTransit extends Model
         self::ensureSpecialFundAccounts();
 
         $codes = array_keys(self::SPECIAL_FUND_ACCOUNTS);
-        $accounts = AccountingAccount::whereIn('code', $codes)->get()->keyBy('code');
+        $names = array_column(self::SPECIAL_FUND_ACCOUNTS, 'name');
+        $allMatching = AccountingAccount::whereIn('code', $codes)
+            ->orWhereIn('name', $names)
+            ->get();
+        $accountsByCode = $allMatching->keyBy('code');
+        $accountsByName = $allMatching->keyBy('name');
 
         $rows = [];
         $totalAwal = 0;
@@ -263,7 +291,7 @@ class DanaTransit extends Model
         $totalAkhir = 0;
 
         foreach (self::SPECIAL_FUND_ACCOUNTS as $code => $meta) {
-            $acc = $accounts->get($code);
+            $acc = $accountsByName->get($meta['name']) ?? $accountsByCode->get($code);
             if (!$acc) {
                 continue;
             }
