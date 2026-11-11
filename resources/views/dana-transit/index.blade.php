@@ -132,6 +132,17 @@
     </div>
 @endif
 
+@if($errors->any())
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <ul class="mb-0 ps-3">
+            @foreach($errors->all() as $err)
+                <li>{{ $err }}</li>
+            @endforeach
+        </ul>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
 <div class="row g-3 mb-4">
     <div class="col-md-3">
         <div class="card bg-success text-white shadow-sm border-0 rounded-3 h-100">
@@ -432,13 +443,28 @@
                         <td>
                             @if($transaksi->exclude_mode === 'all')
                                 <span class="badge bg-light text-muted border" style="font-size: 11px;">Tanpa Jurnal (Diabaikan Semua)</span>
+                                @if(in_array($transaksi->sumber, ['simpanan', 'pinjaman', 'angsuran']))
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-block mt-1" style="font-size: 10px; width: fit-content;" title="Data di Buku Besar Pembantu tetap menghitung transaksi ini, sedangkan jurnal Neraca Lajur dinonaktifkan.">
+                                        <i class="fa-solid fa-triangle-exclamation me-1"></i>Selisih Neraca vs Rekap Anggota
+                                    </span>
+                                @endif
                             @elseif($transaksi->exclude_mode === 'journal')
                                 <span class="badge bg-light text-info border" style="font-size: 11px;">Tanpa Jurnal (Dashboard Saja)</span>
+                                @if(in_array($transaksi->sumber, ['simpanan', 'pinjaman', 'angsuran']))
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-block mt-1" style="font-size: 10px; width: fit-content;" title="Data di Buku Besar Pembantu tetap menghitung transaksi ini, sedangkan jurnal Neraca Lajur dinonaktifkan.">
+                                        <i class="fa-solid fa-triangle-exclamation me-1"></i>Selisih Neraca vs Rekap Anggota
+                                    </span>
+                                @endif
                             @elseif($transaksi->account)
                                 <a href="{{ route('dana-transit.index', ['account_id' => $transaksi->accounting_account_id]) }}" class="text-decoration-none">
                                     <div class="fw-bold" style="font-size: 12px; color: var(--smancir-blue);">{{ $transaksi->account->code }}</div>
                                     <div class="text-muted" style="font-size: 11px;">{{ $transaksi->account->name }}</div>
                                 </a>
+                                @if(isset($kasAccountId) && $transaksi->accounting_account_id === $kasAccountId)
+                                    <span class="badge bg-danger d-block mt-1" style="font-size: 10px; width: fit-content;" title="Debit &amp; Kredit ke 1.1.1 saling menghapus di Neraca">
+                                        Lawan akun 1.1.1 = efek Rp 0 di Neraca
+                                    </span>
+                                @endif
                             @elseif($transaksi->sumber == 'manual')
                                 <span class="badge bg-warning text-dark">Belum diset</span>
                             @else
@@ -575,8 +601,21 @@
 
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Lawan Akun / Pos Dana (Akun Jurnal)</label>
+                                                    @php
+                                                        $isInvalidKasOpposing = isset($kasAccountId) && $transaksi->accounting_account_id === $kasAccountId;
+                                                    @endphp
+                                                    @if($isInvalidKasOpposing)
+                                                        <div class="alert alert-danger py-2 px-3 mb-2" style="font-size: 12px;">
+                                                            <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                                            Saat ini transaksi memakai <strong>1.1.1 - Kas Utama</strong> sebagai Lawan Akun sehingga Debit &amp; Kredit masuk ke akun yang sama (saldo Kas di Neraca bertambah <strong>Rp 0</strong>). Silakan ganti ke <strong>3.1.3 - Modal Awal Tahun</strong> (untuk Saldo Awal Kas) atau akun sumber/pengeluaran yang sesuai.
+                                                        </div>
+                                                    @endif
                                                     <select name="accounting_account_id" class="form-select" required>
-                                                        <option value="" disabled>-- Pilih Akun --</option>
+                                                        @if($isInvalidKasOpposing)
+                                                            <option value="" selected disabled>-- Wajib Ubah: 1.1.1 Kas Utama tidak boleh menjadi Lawan Akun --</option>
+                                                        @else
+                                                            <option value="" disabled>-- Pilih Akun --</option>
+                                                        @endif
                                                         <optgroup label="Pos Dana Alokasi SHU & Cadangan (Di Dalam Kas)">
                                                             @foreach($specialFundAccounts as $sfa)
                                                                 <option value="{{ $sfa->id }}" {{ $transaksi->accounting_account_id == $sfa->id ? 'selected' : '' }}>
@@ -585,7 +624,7 @@
                                                             @endforeach
                                                         </optgroup>
                                                         <optgroup label="Akun Lainnya (COA)">
-                                                            @foreach($accounts as $acc)
+                                                            @foreach(($opposingAccounts ?? $accounts) as $acc)
                                                                 @if(!in_array($acc->id, $specialIds))
                                                                     <option value="{{ $acc->id }}" {{ $transaksi->accounting_account_id == $acc->id ? 'selected' : '' }}>
                                                                         {{ $acc->code }} - {{ $acc->name }}
@@ -594,7 +633,7 @@
                                                             @endforeach
                                                         </optgroup>
                                                     </select>
-                                                    <div class="form-text" style="font-size: 11px;">Pilih Pos Dana Khusus (misal 2.1.5 Dana Pendidikan) atau akun jurnal lainnya.</div>
+                                                    <div class="form-text" style="font-size: 11px;">Sisi Kas (<strong>1.1.1 Kas Utama</strong>) dicatat otomatis untuk Sirkulasi Fisik. Untuk <strong>Saldo Awal Kas Fisik</strong>, pilih <strong>3.1.3 - Modal Awal Tahun</strong>; untuk Pos Dana Khusus, pilih posnya (misal <strong>2.2.4 - Dana Pendidikan</strong>).</div>
                                                 </div>
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Status Perhitungan & Penjumlahan</label>
@@ -698,7 +737,7 @@
                                 @endforeach
                             </optgroup>
                             <optgroup label="Akun Lainnya (Bagan Akun / COA)">
-                                @foreach($accounts as $acc)
+                                @foreach(($opposingAccounts ?? $accounts) as $acc)
                                     @if(!in_array($acc->id, $specialIds))
                                         <option value="{{ $acc->id }}">{{ $acc->code }} - {{ $acc->name }}</option>
                                     @endif
@@ -706,7 +745,7 @@
                             </optgroup>
                         </select>
                         <div class="form-text" style="font-size: 11px;">
-                            Untuk mencatat/menggunakan <strong>Dana Pendidikan</strong>, pilih akun <strong>2.1.5 - Dana Pendidikan</strong>.
+                            Sisi Kas (<strong>1.1.1 Kas Utama</strong>) dicatat otomatis oleh sistem. Untuk <strong>Saldo Awal Kas Fisik</strong>, pilih <strong>3.1.3 - Modal Awal Tahun</strong>; untuk Pos Dana Khusus, pilih posnya (misal <strong>2.2.4 - Dana Pendidikan</strong>).
                         </div>
                     </div>
                     <div class="mb-3">

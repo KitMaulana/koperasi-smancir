@@ -130,7 +130,7 @@
                             @forelse($compiled['neraca']['ekuitasBalances'] as $eku)
                             <tr>
                                 <td>{{ $eku['name'] }}</td>
-                                <td class="text-end fw-bold">{{ number_format($eku['saldo'], 0, ',', '.') }}</td>
+                                <td class="text-end fw-bold {{ $eku['saldo'] < 0 ? 'text-danger' : '' }}">{{ number_format($eku['saldo'], 0, ',', '.') }}</td>
                             </tr>
                             @empty
                             <tr>
@@ -262,7 +262,7 @@
                             @forelse($compiled['ekuitas']['ekuitasBalances'] as $eku)
                             <tr>
                                 <td class="ps-4">{{ $eku['name'] }}</td>
-                                <td class="text-end fw-bold">{{ number_format($eku['saldo'], 0, ',', '.') }}</td>
+                                <td class="text-end fw-bold {{ $eku['saldo'] < 0 ? 'text-danger' : '' }}">{{ number_format($eku['saldo'], 0, ',', '.') }}</td>
                             </tr>
                             @empty
                             <tr>

@@ -55,7 +55,7 @@
                     @forelse($ekuitasBalances as $acc)
                         <tr>
                             <td class="ps-4">{{ $acc['name'] }}</td>
-                            <td class="text-end">
+                            <td class="text-end {{ $acc['saldo'] < 0 ? 'text-danger' : '' }}">
                                 {{ number_format($acc['saldo'], 0, ',', '.') }}
                             </td>
                         </tr>

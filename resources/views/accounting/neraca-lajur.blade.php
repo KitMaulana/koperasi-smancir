@@ -43,6 +43,7 @@
             </select>
         </form>
         <div style="height: 24px; width: 1px; background-color: #dee2e6;" class="mx-1"></div>
+        <a href="{{ route('accounting.rekapitulasi_anggota', ['year' => $selectedYear, 'month' => $selectedMonth]) }}" class="btn btn-outline-primary btn-sm fw-bold"><i class="fa-solid fa-scale-balanced"></i> Rekonsiliasi Anggota</a>
         <a href="{{ route('accounting.neraca_lajur.export', ['format' => 'pdf', 'year' => $selectedYear, 'month' => $selectedMonth]) }}" class="btn btn-outline-danger btn-sm fw-bold"><i class="fa-solid fa-file-pdf"></i> PDF</a>
         <a href="{{ route('accounting.neraca_lajur.export', ['format' => 'excel', 'year' => $selectedYear, 'month' => $selectedMonth]) }}" class="btn btn-outline-success btn-sm fw-bold"><i class="fa-solid fa-file-excel"></i> Excel</a>
     </div>

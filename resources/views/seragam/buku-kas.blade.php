@@ -85,7 +85,7 @@
             @php
                 $totalDebit = $kasData->sum('debit');
                 $totalKredit = $kasData->sum('kredit');
-                $saldoAkhir = $totalDebit - $totalKredit;
+                $saldoAkhir = $saldoAwal + $totalDebit - $totalKredit;
             @endphp
             <div class="col-md-4 py-4 border-end bg-light-subtle">
                 <div class="text-muted fw-bold mb-1" style="font-size: 11px; letter-spacing: 1px;">TOTAL DEBIT (PEMASUKAN)</div>

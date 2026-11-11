@@ -304,25 +304,28 @@
             </table>
         </div>
         <div class="info-right">
+            @php
+                $fmtRpPrint = fn ($val) => ($val < 0 ? '-Rp ' : 'Rp ') . number_format(abs($val), 0, ',', '.');
+            @endphp
             <div class="saldo-box">
                 <div class="saldo-label">Simp. Pokok</div>
-                <div class="saldo-value">Rp {{ number_format(abs($saldoPokok), 0, ',', '.') }}</div>
+                <div class="saldo-value" style="{{ $saldoPokok < 0 ? 'color: #dc3545;' : '' }}">{{ $fmtRpPrint($saldoPokok) }}</div>
             </div>
             <div class="saldo-box">
                 <div class="saldo-label">Simp. Wajib</div>
-                <div class="saldo-value">Rp {{ number_format(abs($saldoWajib), 0, ',', '.') }}</div>
+                <div class="saldo-value" style="{{ $saldoWajib < 0 ? 'color: #dc3545;' : '' }}">{{ $fmtRpPrint($saldoWajib) }}</div>
             </div>
             <div class="saldo-box">
                 <div class="saldo-label">Simp. Sukarela</div>
-                <div class="saldo-value">Rp {{ number_format(abs($saldoSukarela), 0, ',', '.') }}</div>
+                <div class="saldo-value" style="{{ $saldoSukarela < 0 ? 'color: #dc3545;' : '' }}">{{ $fmtRpPrint($saldoSukarela) }}</div>
             </div>
             <div class="saldo-box">
                 <div class="saldo-label">Jasa Pinjaman</div>
-                <div class="saldo-value">Rp {{ number_format(abs($saldoJasa), 0, ',', '.') }}</div>
+                <div class="saldo-value" style="{{ $saldoJasa < 0 ? 'color: #dc3545;' : '' }}">{{ $fmtRpPrint($saldoJasa) }}</div>
             </div>
             <div class="saldo-box" style="background: #222; border-color: #222;">
                 <div class="saldo-label" style="color: #ccc;">Sisa Pinjaman</div>
-                <div class="saldo-value" style="color: #fff;">Rp {{ number_format(abs($saldoAngsuran), 0, ',', '.') }}</div>
+                <div class="saldo-value" style="color: {{ $saldoAngsuran < 0 ? '#fca5a5' : '#fff' }};">{{ $fmtRpPrint($saldoAngsuran) }}</div>
             </div>
         </div>
     </div>

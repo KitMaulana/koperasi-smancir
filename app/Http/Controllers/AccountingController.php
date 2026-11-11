@@ -254,105 +254,13 @@ class AccountingController extends Controller
     {
         list($availableYears, $selectedYear) = $this->getYearFilter($request);
         $selectedMonth = $this->getMonthFilter($request);
-        $maxDate = $selectedMonth ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() : ($selectedYear . '-12-31');
 
-        $accounts = AccountingAccount::with([
-            'journalDetails' => function ($q) use ($maxDate) {
-                $q->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id');
-                $q->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
-                $q->where('accounting_journals.source_model', '!=', 'Closing');
-            }
-        ])->orderBy('code', 'asc')->get();
-
-        $worksheet = [];
-
-        $totals = [
-            'ns_d' => 0,
-            'ns_k' => 0,
-            'ajp_d' => 0,
-            'ajp_k' => 0,
-            'nsd_d' => 0,
-            'nsd_k' => 0,
-            'lr_d' => 0,
-            'lr_k' => 0,
-            'nrc_d' => 0,
-            'nrc_k' => 0,
-        ];
-
-        foreach ($accounts as $acc) {
-            $sumDebit = $acc->journalDetails->sum('debit');
-            $sumKredit = $acc->journalDetails->sum('credit');
-
-            $saldoD = 0;
-            $saldoK = 0;
-
-            if ($acc->normal_balance == 'debit') {
-                $saldo = $sumDebit - $sumKredit;
-                if ($saldo > 0)
-                    $saldoD = $saldo;
-                else if ($saldo < 0)
-                    $saldoK = abs($saldo);
-            } else {
-                $saldo = $sumKredit - $sumDebit;
-                if ($saldo > 0)
-                    $saldoK = $saldo;
-                else if ($saldo < 0)
-                    $saldoD = abs($saldo);
-            }
-
-            if ($saldoD == 0 && $saldoK == 0)
-                continue;
-
-            $row = [
-                'code' => $acc->code,
-                'name' => $acc->name,
-                'ns_d' => $saldoD,
-                'ns_k' => $saldoK,
-                'ajp_d' => 0,
-                'ajp_k' => 0,
-                'nsd_d' => $saldoD,
-                'nsd_k' => $saldoK,
-                'lr_d' => 0,
-                'lr_k' => 0,
-                'nrc_d' => 0,
-                'nrc_k' => 0,
-            ];
-
-            if ($acc->type == 'Pendapatan' || $acc->type == 'Beban') {
-                $row['lr_d'] = $saldoD;
-                $row['lr_k'] = $saldoK;
-            } else {
-                $row['nrc_d'] = $saldoD;
-                $row['nrc_k'] = $saldoK;
-            }
-
-            $totals['ns_d'] += $row['ns_d'];
-            $totals['ns_k'] += $row['ns_k'];
-            $totals['ajp_d'] += $row['ajp_d'];
-            $totals['ajp_k'] += $row['ajp_k'];
-            $totals['nsd_d'] += $row['nsd_d'];
-            $totals['nsd_k'] += $row['nsd_k'];
-            $totals['lr_d'] += $row['lr_d'];
-            $totals['lr_k'] += $row['lr_k'];
-            $totals['nrc_d'] += $row['nrc_d'];
-            $totals['nrc_k'] += $row['nrc_k'];
-
-            $worksheet[] = $row;
-        }
-
-        $shu_d = 0;
-        $shu_k = 0;
-        $shu = $totals['lr_k'] - $totals['lr_d'];
-        if ($shu > 0) {
-            $shu_d = $shu;
-            $totals['nrc_k'] += $shu;
-        } else {
-            $shu_k = abs($shu);
-            $totals['nrc_d'] += abs($shu);
-        }
-
-        $totals['lr_d'] += $shu_d;
-        $totals['lr_k'] += $shu_k;
+        $data = $this->buildTrialBalanceAndWorksheet((int) $selectedYear, $selectedMonth);
+        $worksheet = $data['worksheet'];
+        $totals = $data['totals'];
+        $shu = $data['shu'];
+        $shu_d = $data['shu_d'];
+        $shu_k = $data['shu_k'];
 
         return view('accounting.neraca-lajur', compact('worksheet', 'totals', 'shu', 'shu_d', 'shu_k', 'availableYears', 'selectedYear', 'selectedMonth'));
     }
@@ -378,62 +286,62 @@ class AccountingController extends Controller
             $endDate = $temp;
         }
 
-        $accounts = AccountingAccount::with([
-            'journalDetails' => function ($q) use ($startDate, $endDate, $selectedYear, $selectedMonth) {
-                $q->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id');
-                $q->where('accounting_journals.source_model', '!=', 'Closing');
+        if ($startDate || $endDate) {
+            $accounts = AccountingAccount::with([
+                'journalDetails' => function ($q) use ($startDate, $endDate) {
+                    $q->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id');
+                    $this->excludeClosingJournals($q, 'accounting_journals');
 
-                if ($startDate || $endDate) {
                     if ($startDate) {
                         $q->whereDate('accounting_journals.transaction_date', '>=', $startDate);
                     }
                     if ($endDate) {
                         $q->whereDate('accounting_journals.transaction_date', '<=', $endDate);
                     }
+                }
+            ])->orderBy('code', 'asc')->get();
+
+            $accountBalances = [];
+            $totalDebit = 0;
+            $totalKredit = 0;
+
+            foreach ($accounts as $acc) {
+                $sumDebit = $acc->journalDetails->sum('debit');
+                $sumKredit = $acc->journalDetails->sum('credit');
+
+                $saldoDebit = 0;
+                $saldoKredit = 0;
+
+                if ($acc->normal_balance == 'debit') {
+                    $saldo = $sumDebit - $sumKredit;
+                    if ($saldo > 0)
+                        $saldoDebit = $saldo;
+                    else if ($saldo < 0)
+                        $saldoKredit = abs($saldo);
                 } else {
-                    $maxDate = $selectedMonth 
-                        ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() 
-                        : ($selectedYear . '-12-31');
-                    $q->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
+                    $saldo = $sumKredit - $sumDebit;
+                    if ($saldo > 0)
+                        $saldoKredit = $saldo;
+                    else if ($saldo < 0)
+                        $saldoDebit = abs($saldo);
+                }
+
+                if ($saldoDebit > 0 || $saldoKredit > 0) {
+                    $accountBalances[] = [
+                        'code' => $acc->code,
+                        'name' => $acc->name,
+                        'saldo_debit' => $saldoDebit,
+                        'saldo_kredit' => $saldoKredit
+                    ];
+                    $totalDebit += $saldoDebit;
+                    $totalKredit += $saldoKredit;
                 }
             }
-        ])->orderBy('code', 'asc')->get();
-
-        $accountBalances = [];
-        $totalDebit = 0;
-        $totalKredit = 0;
-
-        foreach ($accounts as $acc) {
-            $sumDebit = $acc->journalDetails->sum('debit');
-            $sumKredit = $acc->journalDetails->sum('credit');
-
-            $saldoDebit = 0;
-            $saldoKredit = 0;
-
-            if ($acc->normal_balance == 'debit') {
-                $saldo = $sumDebit - $sumKredit;
-                if ($saldo > 0)
-                    $saldoDebit = $saldo;
-                else if ($saldo < 0)
-                    $saldoKredit = abs($saldo);
-            } else {
-                $saldo = $sumKredit - $sumDebit;
-                if ($saldo > 0)
-                    $saldoKredit = $saldo;
-                else if ($saldo < 0)
-                    $saldoDebit = abs($saldo);
-            }
-
-            if ($saldoDebit > 0 || $saldoKredit > 0) {
-                $accountBalances[] = [
-                    'code' => $acc->code,
-                    'name' => $acc->name,
-                    'saldo_debit' => $saldoDebit,
-                    'saldo_kredit' => $saldoKredit
-                ];
-                $totalDebit += $saldoDebit;
-                $totalKredit += $saldoKredit;
-            }
+        } else {
+            $tbData = $this->buildTrialBalanceAndWorksheet((int) ($selectedYear ?? date('Y')), $selectedMonth);
+            $accountBalances = $tbData['accountBalances'];
+            $totalDebit = $tbData['totalDebit'];
+            $totalKredit = $tbData['totalKredit'];
         }
 
         $monthNames = [
@@ -510,29 +418,7 @@ class AccountingController extends Controller
         $totalBeban = collect($this->getShuBalances(AccountingAccount::where('type', 'Beban')->get(), $selectedYear, $selectedMonth))->sum('saldo');
         $shu = $totalPendapatan - $totalBeban;
 
-        $modalAwal = 0;
-        foreach ($ekuitasAccounts as $acc) {
-            $openingSum = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($selectedYear) {
-                    $q->whereYear('transaction_date', $selectedYear)->where('is_opening', true);
-                });
-
-            if ($openingSum->exists()) {
-                $sumD = $openingSum->sum('debit');
-                $sumC = $openingSum->sum('credit');
-                $modalAwal += $acc->normal_balance == 'kredit' ? ($sumC - $sumD) : ($sumD - $sumC);
-            } else {
-                $sumD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('debit');
-                $sumC = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('credit');
-                $modalAwal += $acc->normal_balance == 'kredit' ? ($sumC - $sumD) : ($sumD - $sumC);
-            }
-        }
+        $modalAwal = $this->calculateOpeningEquity($ekuitasAccounts, $selectedYear);
 
         $ekuitasBalances = $this->getBalances($ekuitasAccounts, $selectedYear, true, $selectedMonth);
         $penambahanModal = collect($ekuitasBalances)->sum('saldo');
@@ -594,34 +480,42 @@ class AccountingController extends Controller
 
         if ($month == 0) {
             // Annual Closing Logic
-            // 1. Calculate SHU for the year
+            // 1. Calculate Pendapatan, Beban, and SHU for the year
             $pendapatanAccounts = AccountingAccount::where('type', 'Pendapatan')->get();
             $bebanAccounts = AccountingAccount::where('type', 'Beban')->get();
 
+            $sumAnnualTotals = function (int $accountId) use ($year): array {
+                $row = AccountingJournalDetail::where('accounting_account_id', $accountId)
+                    ->whereHas('journal', function ($q) use ($year) {
+                        $q->whereYear('transaction_date', $year);
+                        $this->excludeClosingJournals($q);
+                    })
+                    ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+                    ->first();
+
+                return [(float) ($row->total_debit ?? 0), (float) ($row->total_credit ?? 0)];
+            };
+
+            $pendapatanClosing = [];
             $totalPendapatan = 0;
             foreach ($pendapatanAccounts as $acc) {
-                $sumD = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('debit');
-                $sumC = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('credit');
-                $totalPendapatan += ($sumC - $sumD); // Pendapatan normal balance is Credit
+                [$sumD, $sumC] = $sumAnnualTotals($acc->id);
+                $balance = $sumC - $sumD;
+                $totalPendapatan += $balance;
+                if ($balance != 0) {
+                    $pendapatanClosing[] = ['account_id' => $acc->id, 'balance' => $balance];
+                }
             }
 
+            $bebanClosing = [];
             $totalBeban = 0;
             foreach ($bebanAccounts as $acc) {
-                $sumD = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('debit');
-                $sumC = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('credit');
-                $totalBeban += ($sumD - $sumC); // Beban normal balance is Debit
+                [$sumD, $sumC] = $sumAnnualTotals($acc->id);
+                $balance = $sumD - $sumC;
+                $totalBeban += $balance;
+                if ($balance != 0) {
+                    $bebanClosing[] = ['account_id' => $acc->id, 'balance' => $balance];
+                }
             }
 
             $shu = $totalPendapatan - $totalBeban;
@@ -642,54 +536,31 @@ class AccountingController extends Controller
                 'source_model' => 'Closing',
             ]);
 
-            // Merenolkan Pendapatan (Debit)
-            foreach ($pendapatanAccounts as $acc) {
-                $sumD = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('debit');
-                $sumC = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('credit');
-                $balance = $sumC - $sumD;
-                if ($balance != 0) {
-                    $journal->details()->create([
-                        'accounting_account_id' => $acc->id,
-                        'debit' => $balance,
-                        'credit' => 0
-                    ]);
-                }
+            // Merenolkan Pendapatan: saldo kredit ditutup di Debit; saldo debit ditutup di Kredit
+            foreach ($pendapatanClosing as $item) {
+                $journal->details()->create([
+                    'accounting_account_id' => $item['account_id'],
+                    'debit' => $item['balance'] > 0 ? $item['balance'] : 0,
+                    'credit' => $item['balance'] < 0 ? abs($item['balance']) : 0,
+                ]);
             }
 
-            // Merenolkan Beban (Credit)
-            foreach ($bebanAccounts as $acc) {
-                $sumD = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('debit');
-                $sumC = \App\Models\AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                    })->sum('credit');
-                $balance = $sumD - $sumC;
-                if ($balance != 0) {
-                    $journal->details()->create([
-                        'accounting_account_id' => $acc->id,
-                        'debit' => 0,
-                        'credit' => $balance
-                    ]);
-                }
+            // Merenolkan Beban: saldo debit ditutup di Kredit; saldo kredit ditutup di Debit
+            foreach ($bebanClosing as $item) {
+                $journal->details()->create([
+                    'accounting_account_id' => $item['account_id'],
+                    'debit' => $item['balance'] < 0 ? abs($item['balance']) : 0,
+                    'credit' => $item['balance'] > 0 ? $item['balance'] : 0,
+                ]);
             }
 
-            // Selisihnya ke Ekuitas (Simpanan Wajib/Sukarela atau Modal)
-            // For now, let's put it in a specific Equity account if exists, or just the first Equity one.
+            // Selisih (SHU) ke Ekuitas: laba di Kredit, rugi di Debit
             $equityAcc = AccountingAccount::where('code', '3.1.2')->first() ?: AccountingAccount::where('type', 'Ekuitas')->first();
             if ($equityAcc && $shu != 0) {
                 $journal->details()->create([
                     'accounting_account_id' => $equityAcc->id,
-                    'debit' => 0,
-                    'credit' => $shu
+                    'debit' => $shu < 0 ? abs($shu) : 0,
+                    'credit' => $shu > 0 ? $shu : 0,
                 ]);
             }
         }
@@ -753,6 +624,247 @@ class AccountingController extends Controller
         return $selectedMonth;
     }
 
+    /**
+     * Kecualikan jurnal penutup (Closing) tanpa menghilangkan jurnal yang source_model-nya NULL.
+     */
+    private function excludeClosingJournals($query, string $table = ''): void
+    {
+        $col = $table !== '' ? "{$table}.source_model" : 'source_model';
+        $query->where(function ($q) use ($col) {
+            $q->whereNull($col)->orWhere($col, '!=', 'Closing');
+        });
+    }
+
+    /**
+     * Kecualikan jurnal penutup tahun berjalan saja agar SHU tahun lalu tetap terbawa ke Ekuitas Neraca,
+     * namun SHU tahun berjalan tidak terhitung ganda dengan penambahan +$shu.
+     */
+    private function excludeYearClosingJournals($query, int $year, string $table = ''): void
+    {
+        $sourceCol = $table !== '' ? "{$table}.source_model" : 'source_model';
+        $dateCol = $table !== '' ? "{$table}.transaction_date" : 'transaction_date';
+        $query->where(function ($q) use ($sourceCol, $dateCol, $year) {
+            $q->whereNull($sourceCol)
+                ->orWhere($sourceCol, '!=', 'Closing')
+                ->orWhereYear($dateCol, '!=', $year);
+        });
+    }
+
+    /**
+     * Helper tunggal untuk menyusun Neraca Saldo & Neraca Lajur secara konsisten dengan aturan is_opening per akun.
+     */
+    private function buildTrialBalanceAndWorksheet(int $selectedYear, ?int $selectedMonth): array
+    {
+        $maxDate = $selectedMonth
+            ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString()
+            : ($selectedYear . '-12-31');
+
+        $openingByAccount = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
+            ->whereYear('accounting_journals.transaction_date', $selectedYear)
+            ->where('accounting_journals.is_opening', true)
+            ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
+            ->groupBy('accounting_journal_details.accounting_account_id')
+            ->get()
+            ->keyBy('acc_id');
+
+        $yearMovementsByAccount = collect();
+        if ($openingByAccount->isNotEmpty()) {
+            $yearMovementsQuery = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
+                ->whereYear('accounting_journals.transaction_date', $selectedYear)
+                ->where('accounting_journals.is_opening', false);
+            $this->excludeClosingJournals($yearMovementsQuery, 'accounting_journals');
+            if ($selectedMonth) {
+                $yearMovementsQuery->whereMonth('accounting_journals.transaction_date', '<=', $selectedMonth);
+            }
+            $yearMovementsByAccount = $yearMovementsQuery
+                ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
+                ->groupBy('accounting_journal_details.accounting_account_id')
+                ->get()
+                ->keyBy('acc_id');
+        }
+
+        $cumulativeQuery = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
+            ->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
+        $this->excludeClosingJournals($cumulativeQuery, 'accounting_journals');
+        $cumulativeByAccount = $cumulativeQuery
+            ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
+            ->groupBy('accounting_journal_details.accounting_account_id')
+            ->get()
+            ->keyBy('acc_id');
+
+        $accounts = AccountingAccount::orderBy('code', 'asc')->get();
+
+        $worksheet = [];
+        $accountBalances = [];
+        $openingOverrideCodes = [];
+        $totals = [
+            'ns_d' => 0,
+            'ns_k' => 0,
+            'ajp_d' => 0,
+            'ajp_k' => 0,
+            'nsd_d' => 0,
+            'nsd_k' => 0,
+            'lr_d' => 0,
+            'lr_k' => 0,
+            'nrc_d' => 0,
+            'nrc_k' => 0,
+        ];
+        $totalDebit = 0;
+        $totalKredit = 0;
+
+        foreach ($accounts as $acc) {
+            if ($openingByAccount->has($acc->id)) {
+                $opening = $openingByAccount->get($acc->id);
+                $move = $yearMovementsByAccount->get($acc->id);
+                $sumDebit = (float) $opening->sum_d + (float) ($move->sum_d ?? 0);
+                $sumKredit = (float) $opening->sum_c + (float) ($move->sum_c ?? 0);
+                $openingOverrideCodes[] = $acc->code;
+            } else {
+                $cum = $cumulativeByAccount->get($acc->id);
+                $sumDebit = (float) ($cum->sum_d ?? 0);
+                $sumKredit = (float) ($cum->sum_c ?? 0);
+            }
+
+            $saldoD = 0;
+            $saldoK = 0;
+            if ($acc->normal_balance == 'debit') {
+                $saldo = $sumDebit - $sumKredit;
+                if ($saldo > 0) {
+                    $saldoD = $saldo;
+                } elseif ($saldo < 0) {
+                    $saldoK = abs($saldo);
+                }
+            } else {
+                $saldo = $sumKredit - $sumDebit;
+                if ($saldo > 0) {
+                    $saldoK = $saldo;
+                } elseif ($saldo < 0) {
+                    $saldoD = abs($saldo);
+                }
+            }
+
+            if ($saldoD == 0 && $saldoK == 0) {
+                continue;
+            }
+
+            $accountBalances[] = [
+                'code' => $acc->code,
+                'name' => $acc->name,
+                'saldo_debit' => $saldoD,
+                'saldo_kredit' => $saldoK,
+            ];
+            $totalDebit += $saldoD;
+            $totalKredit += $saldoK;
+
+            $row = [
+                'code' => $acc->code,
+                'name' => $acc->name,
+                'ns_d' => $saldoD,
+                'ns_k' => $saldoK,
+                'ajp_d' => 0,
+                'ajp_k' => 0,
+                'nsd_d' => $saldoD,
+                'nsd_k' => $saldoK,
+                'lr_d' => 0,
+                'lr_k' => 0,
+                'nrc_d' => 0,
+                'nrc_k' => 0,
+            ];
+
+            if ($acc->type == 'Pendapatan' || $acc->type == 'Beban') {
+                $row['lr_d'] = $saldoD;
+                $row['lr_k'] = $saldoK;
+            } else {
+                $row['nrc_d'] = $saldoD;
+                $row['nrc_k'] = $saldoK;
+            }
+
+            $totals['ns_d'] += $row['ns_d'];
+            $totals['ns_k'] += $row['ns_k'];
+            $totals['ajp_d'] += $row['ajp_d'];
+            $totals['ajp_k'] += $row['ajp_k'];
+            $totals['nsd_d'] += $row['nsd_d'];
+            $totals['nsd_k'] += $row['nsd_k'];
+            $totals['lr_d'] += $row['lr_d'];
+            $totals['lr_k'] += $row['lr_k'];
+            $totals['nrc_d'] += $row['nrc_d'];
+            $totals['nrc_k'] += $row['nrc_k'];
+
+            $worksheet[] = $row;
+        }
+
+        $shu_d = 0;
+        $shu_k = 0;
+        $shu = $totals['lr_k'] - $totals['lr_d'];
+        if ($shu > 0) {
+            $shu_d = $shu;
+            $totals['nrc_k'] += $shu;
+        } else {
+            $shu_k = abs($shu);
+            $totals['nrc_d'] += abs($shu);
+        }
+
+        $totals['lr_d'] += $shu_d;
+        $totals['lr_k'] += $shu_k;
+
+        return compact(
+            'worksheet',
+            'totals',
+            'shu',
+            'shu_d',
+            'shu_k',
+            'accountBalances',
+            'totalDebit',
+            'totalKredit',
+            'openingOverrideCodes'
+        );
+    }
+
+    /**
+     * Hitung saldo akun sesuai posisi alaminya pada laporan (Aktiva & Beban = D-K; Kewajiban, Ekuitas & Pendapatan = K-D).
+     * Akun kontra (mis. Ekuitas bersaldo normal Debit seperti 3.1.5) bernilai negatif sebagai pengurang kelompoknya.
+     */
+    private function calculateStatementBalance(AccountingAccount $acc, float $sumDebit, float $sumKredit): float
+    {
+        $debitNaturalTypes = ['Aset Lancar', 'Aset Tetap', 'Beban'];
+
+        return in_array($acc->type, $debitNaturalTypes, true)
+            ? ($sumDebit - $sumKredit)
+            : ($sumKredit - $sumDebit);
+    }
+
+    /**
+     * Hitung total Modal Awal dari daftar akun ekuitas untuk tahun anggaran tertentu.
+     */
+    private function calculateOpeningEquity($ekuitasAccounts, int $selectedYear): float
+    {
+        $modalAwal = 0.0;
+        foreach ($ekuitasAccounts as $acc) {
+            $openingSum = AccountingJournalDetail::where('accounting_account_id', $acc->id)
+                ->whereHas('journal', function ($q) use ($selectedYear) {
+                    $q->whereYear('transaction_date', $selectedYear)->where('is_opening', true);
+                });
+
+            if ($openingSum->exists()) {
+                $sumD = (float) $openingSum->sum('debit');
+                $sumC = (float) $openingSum->sum('credit');
+            } else {
+                $sumD = (float) AccountingJournalDetail::where('accounting_account_id', $acc->id)
+                    ->whereHas('journal', function ($q) use ($selectedYear) {
+                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
+                    })->sum('debit');
+                $sumC = (float) AccountingJournalDetail::where('accounting_account_id', $acc->id)
+                    ->whereHas('journal', function ($q) use ($selectedYear) {
+                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
+                    })->sum('credit');
+            }
+
+            $modalAwal += $this->calculateStatementBalance($acc, $sumD, $sumC);
+        }
+
+        return $modalAwal;
+    }
+
     private function getShuBalances($accounts, $year, $month = null)
     {
         $balances = [];
@@ -760,8 +872,8 @@ class AccountingController extends Controller
             $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                 ->whereHas('journal', function ($q) use ($year, $month) {
                     $q->whereYear('transaction_date', $year)
-                        ->where('source_model', '!=', 'Closing')
                         ->where('is_opening', false);
+                    $this->excludeClosingJournals($q);
                     if ($month) {
                         $q->whereMonth('transaction_date', '<=', $month);
                     }
@@ -770,14 +882,14 @@ class AccountingController extends Controller
             $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                 ->whereHas('journal', function ($q) use ($year, $month) {
                     $q->whereYear('transaction_date', $year)
-                        ->where('source_model', '!=', 'Closing')
                         ->where('is_opening', false);
+                    $this->excludeClosingJournals($q);
                     if ($month) {
                         $q->whereMonth('transaction_date', '<=', $month);
                     }
                 })->sum('credit');
 
-            $saldo = $acc->normal_balance == 'debit' ? ($sumDebit - $sumKredit) : ($sumKredit - $sumDebit);
+            $saldo = $this->calculateStatementBalance($acc, (float) $sumDebit, (float) $sumKredit);
 
             $balances[] = [
                 'name' => $acc->name,
@@ -792,10 +904,11 @@ class AccountingController extends Controller
         $balances = [];
         foreach ($accounts as $acc) {
             if ($strictYear) {
-                // Movement within the year (excluding opening balances)
+                // Movement within the year (excluding opening & closing balances)
                 $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                     ->whereHas('journal', function ($q) use ($year, $month) {
                         $q->whereYear('transaction_date', $year)->where('is_opening', false);
+                        $this->excludeClosingJournals($q);
                         if ($month) {
                             $q->whereMonth('transaction_date', '<=', $month);
                         }
@@ -803,6 +916,7 @@ class AccountingController extends Controller
                 $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                     ->whereHas('journal', function ($q) use ($year, $month) {
                         $q->whereYear('transaction_date', $year)->where('is_opening', false);
+                        $this->excludeClosingJournals($q);
                         if ($month) {
                             $q->whereMonth('transaction_date', '<=', $month);
                         }
@@ -822,6 +936,7 @@ class AccountingController extends Controller
                     $moveD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                         ->whereHas('journal', function ($q) use ($year, $month) {
                             $q->whereYear('transaction_date', $year)->where('is_opening', false);
+                            $this->excludeYearClosingJournals($q, (int) $year);
                             if ($month) {
                                 $q->whereMonth('transaction_date', '<=', $month);
                             }
@@ -829,6 +944,7 @@ class AccountingController extends Controller
                     $moveK = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                         ->whereHas('journal', function ($q) use ($year, $month) {
                             $q->whereYear('transaction_date', $year)->where('is_opening', false);
+                            $this->excludeYearClosingJournals($q, (int) $year);
                             if ($month) {
                                 $q->whereMonth('transaction_date', '<=', $month);
                             }
@@ -840,17 +956,19 @@ class AccountingController extends Controller
                     // Accumulation from history
                     $maxDate = $month ? \Carbon\Carbon::create($year, $month)->endOfMonth()->toDateString() : ($year . '-12-31');
                     $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                        ->whereHas('journal', function ($q) use ($maxDate) {
+                        ->whereHas('journal', function ($q) use ($maxDate, $year) {
                             $q->whereDate('transaction_date', '<=', $maxDate);
+                            $this->excludeYearClosingJournals($q, (int) $year);
                         })->sum('debit');
                     $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                        ->whereHas('journal', function ($q) use ($maxDate) {
+                        ->whereHas('journal', function ($q) use ($maxDate, $year) {
                             $q->whereDate('transaction_date', '<=', $maxDate);
+                            $this->excludeYearClosingJournals($q, (int) $year);
                         })->sum('credit');
                 }
             }
 
-            $saldo = $acc->normal_balance == 'debit' ? ($sumDebit - $sumKredit) : ($sumKredit - $sumDebit);
+            $saldo = $this->calculateStatementBalance($acc, (float) $sumDebit, (float) $sumKredit);
 
             if ($saldo != 0) {
                 $balances[] = [
@@ -944,24 +1062,31 @@ class AccountingController extends Controller
             return back()->with('error', 'Total Debit dan Kredit harus seimbang (Balance)! Selisih: ' . number_format(abs($totalDebit - $totalCredit)));
         }
 
-        // Delete existing opening journal for this year if any
-        AccountingJournal::whereYear('transaction_date', $year)
-            ->where('is_opening', true)
-            ->delete();
+        \DB::transaction(function () use ($year, $date, $validData) {
+            // Hapus detail jurnal lebih dulu sebelum menghapus header opening journal
+            $oldOpeningIds = AccountingJournal::whereYear('transaction_date', $year)
+                ->where('is_opening', true)
+                ->pluck('id');
 
-        if (count($validData) > 0) {
-            $journal = AccountingJournal::create([
-                'transaction_date' => $date,
-                'reference_code' => 'SA-' . $year,
-                'description' => 'Saldo Awal Tahun ' . $year,
-                'is_opening' => true,
-                'source_model' => 'Manual'
-            ]);
-
-            foreach ($validData as $d) {
-                $journal->details()->create($d);
+            if ($oldOpeningIds->isNotEmpty()) {
+                AccountingJournalDetail::whereIn('accounting_journal_id', $oldOpeningIds)->delete();
+                AccountingJournal::whereIn('id', $oldOpeningIds)->delete();
             }
-        }
+
+            if (count($validData) > 0) {
+                $journal = AccountingJournal::create([
+                    'transaction_date' => $date,
+                    'reference_code' => 'SA-' . $year,
+                    'description' => 'Saldo Awal Tahun ' . $year,
+                    'is_opening' => true,
+                    'source_model' => 'Manual'
+                ]);
+
+                foreach ($validData as $d) {
+                    $journal->details()->create($d);
+                }
+            }
+        });
 
         return back()->with('success', 'Saldo Awal berhasil diperbarui.');
     }
@@ -1278,13 +1403,31 @@ class AccountingController extends Controller
         ];
     }
 
-    public function bukuBesarPembantu(Request $request)
+    /**
+     * Daftar anggota guru untuk laporan pembantu (termasuk guru nonaktif yang masih memiliki riwayat transaksi).
+     */
+    private function getGuruListForLaporan(bool $includeNonaktifWithHistory = true)
     {
-        // Get all guru members
-        $guruList = \App\Models\Anggota::where('jenis_anggota', 'guru')
-            ->where('status', 'aktif')
+        return \App\Models\Anggota::where('jenis_anggota', 'guru')
+            ->where(function ($q) use ($includeNonaktifWithHistory) {
+                $q->where('status', 'aktif');
+                if ($includeNonaktifWithHistory) {
+                    $q->orWhere(function ($sub) {
+                        $sub->where('status', '!=', 'aktif')
+                            ->where(function ($rel) {
+                                $rel->whereHas('simpanans')->orWhereHas('pinjamans');
+                            });
+                    });
+                }
+            })
             ->orderBy('nama_anggota', 'asc')
             ->get();
+    }
+
+    public function bukuBesarPembantu(Request $request)
+    {
+        // Get all guru members (including nonaktif with transaction history)
+        $guruList = $this->getGuruListForLaporan(true);
 
         $selectedGuru = null;
 
@@ -1358,19 +1501,16 @@ class AccountingController extends Controller
     }
 
     /**
-     * Export Buku Besar Pembantu semua guru aktif ke ZIP berisi PDF per anggota.
+     * Export Buku Besar Pembantu semua guru (aktif dan opsional nonaktif bertransaksi) ke ZIP berisi PDF per anggota.
      */
     public function bukuBesarPembantuExportAll(Request $request)
     {
-        // Ambil semua guru aktif
-        $guruList = \App\Models\Anggota::where('jenis_anggota', 'guru')
-            ->where('status', 'aktif')
-            ->orderBy('nama_anggota', 'asc')
-            ->get();
+        $includeNonaktif = $request->boolean('include_nonaktif', true);
+        $guruList = $this->getGuruListForLaporan($includeNonaktif);
 
         if ($guruList->isEmpty()) {
             return redirect()->route('accounting.buku_besar_pembantu')
-                ->with('error', 'Tidak ada anggota guru aktif.');
+                ->with('error', 'Tidak ada anggota guru untuk diekspor.');
         }
 
         // Buat folder temporary di storage
@@ -1725,66 +1865,13 @@ class AccountingController extends Controller
     {
         list($availableYears, $selectedYear) = $this->getYearFilter($request);
         $selectedMonth = $this->getMonthFilter($request);
-        $maxDate = $selectedMonth ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() : ($selectedYear . '-12-31');
 
-        $accounts = AccountingAccount::with([
-            'journalDetails' => function ($q) use ($maxDate) {
-                $q->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id');
-                $q->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
-                $q->where('accounting_journals.source_model', '!=', 'Closing');
-            }
-        ])->orderBy('code', 'asc')->get();
-
-        $worksheet = [];
-        $totals = ['ns_d' => 0, 'ns_k' => 0, 'ajp_d' => 0, 'ajp_k' => 0, 'nsd_d' => 0, 'nsd_k' => 0, 'lr_d' => 0, 'lr_k' => 0, 'nrc_d' => 0, 'nrc_k' => 0];
-
-        foreach ($accounts as $acc) {
-            $sumDebit = $acc->journalDetails->sum('debit');
-            $sumKredit = $acc->journalDetails->sum('credit');
-            $saldoD = 0;
-            $saldoK = 0;
-            if ($acc->normal_balance == 'debit') {
-                $saldo = $sumDebit - $sumKredit;
-                if ($saldo > 0)
-                    $saldoD = $saldo;
-                else if ($saldo < 0)
-                    $saldoK = abs($saldo);
-            } else {
-                $saldo = $sumKredit - $sumDebit;
-                if ($saldo > 0)
-                    $saldoK = $saldo;
-                else if ($saldo < 0)
-                    $saldoD = abs($saldo);
-            }
-            if ($saldoD == 0 && $saldoK == 0)
-                continue;
-            $row = ['code' => $acc->code, 'name' => $acc->name, 'ns_d' => $saldoD, 'ns_k' => $saldoK, 'ajp_d' => 0, 'ajp_k' => 0, 'nsd_d' => $saldoD, 'nsd_k' => $saldoK, 'lr_d' => 0, 'lr_k' => 0, 'nrc_d' => 0, 'nrc_k' => 0];
-            if ($acc->type == 'Pendapatan' || $acc->type == 'Beban') {
-                $row['lr_d'] = $saldoD;
-                $row['lr_k'] = $saldoK;
-            } else {
-                $row['nrc_d'] = $saldoD;
-                $row['nrc_k'] = $saldoK;
-            }
-            $totals['ns_d'] += $row['ns_d'];
-            $totals['ns_k'] += $row['ns_k'];
-            $totals['nsd_d'] += $row['nsd_d'];
-            $totals['nsd_k'] += $row['nsd_k'];
-            $totals['lr_d'] += $row['lr_d'];
-            $totals['lr_k'] += $row['lr_k'];
-            $totals['nrc_d'] += $row['nrc_d'];
-            $totals['nrc_k'] += $row['nrc_k'];
-            $worksheet[] = $row;
-        }
-        $shu = $totals['lr_k'] - $totals['lr_d'];
-        $shu_d = $shu > 0 ? $shu : 0;
-        $shu_k = $shu < 0 ? abs($shu) : 0;
-        if ($shu > 0)
-            $totals['nrc_k'] += $shu;
-        else
-            $totals['nrc_d'] += abs($shu);
-        $totals['lr_d'] += $shu_d;
-        $totals['lr_k'] += $shu_k;
+        $tbData = $this->buildTrialBalanceAndWorksheet((int) $selectedYear, $selectedMonth);
+        $worksheet = $tbData['worksheet'];
+        $totals = $tbData['totals'];
+        $shu = $tbData['shu'];
+        $shu_d = $tbData['shu_d'];
+        $shu_k = $tbData['shu_k'];
 
         $data = compact('worksheet', 'totals', 'shu', 'shu_d', 'shu_k', 'selectedYear', 'selectedMonth');
         $periodStr = $selectedMonth ? $selectedYear . '-' . str_pad($selectedMonth, 2, '0', STR_PAD_LEFT) : $selectedYear;
@@ -1805,29 +1892,7 @@ class AccountingController extends Controller
         $totalBeban = collect($this->getShuBalances(AccountingAccount::where('type', 'Beban')->get(), $selectedYear, $selectedMonth))->sum('saldo');
         $shu = $totalPendapatan - $totalBeban;
 
-        $modalAwal = 0;
-        foreach ($ekuitasAccounts as $acc) {
-            $openingSum = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($selectedYear) {
-                    $q->whereYear('transaction_date', $selectedYear)->where('is_opening', true);
-                });
-
-            if ($openingSum->exists()) {
-                $sumD = $openingSum->sum('debit');
-                $sumC = $openingSum->sum('credit');
-                $modalAwal += $acc->normal_balance == 'kredit' ? ($sumC - $sumD) : ($sumD - $sumC);
-            } else {
-                $sumD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('debit');
-                $sumC = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('credit');
-                $modalAwal += $acc->normal_balance == 'kredit' ? ($sumC - $sumD) : ($sumD - $sumC);
-            }
-        }
+        $modalAwal = $this->calculateOpeningEquity($ekuitasAccounts, $selectedYear);
 
         $ekuitasBalances = $this->getBalances($ekuitasAccounts, $selectedYear, true, $selectedMonth);
         $penambahanModal = collect($ekuitasBalances)->sum('saldo');
@@ -2153,29 +2218,7 @@ class AccountingController extends Controller
         ];
 
         // 3. EKUITAS DATA
-        $modalAwal = 0;
-        foreach ($ekuitasAccounts as $acc) {
-            $openingSum = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($selectedYear) {
-                    $q->whereYear('transaction_date', $selectedYear)->where('is_opening', true);
-                });
-
-            if ($openingSum->exists()) {
-                $sumD = $openingSum->sum('debit');
-                $sumC = $openingSum->sum('credit');
-                $modalAwal += $acc->normal_balance == 'kredit' ? ($sumC - $sumD) : ($sumD - $sumC);
-            } else {
-                $sumD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('debit');
-                $sumC = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('credit');
-                $modalAwal += $acc->normal_balance == 'kredit' ? ($sumC - $sumD) : ($sumD - $sumC);
-            }
-        }
+        $modalAwal = $this->calculateOpeningEquity($ekuitasAccounts, $selectedYear);
 
         $ekuitasBalancesStrict = $this->getBalances($ekuitasAccounts, $selectedYear, true, $selectedMonth);
         $penambahanModal = collect($ekuitasBalancesStrict)->sum('saldo');
@@ -2192,56 +2235,12 @@ class AccountingController extends Controller
         ];
 
         // 4. NERACA SALDO DATA
-        $maxDate = $selectedMonth ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString() : ($selectedYear . '-12-31');
-
-        $accounts = AccountingAccount::orderBy('code', 'asc')->get();
-        $accountBalances = [];
-        $totalDebit = 0;
-        $totalKredit = 0;
-
-        foreach ($accounts as $acc) {
-            $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($maxDate) {
-                    $q->whereDate('transaction_date', '<=', $maxDate)->where('source_model', '!=', 'Closing');
-                })->sum('debit');
-
-            $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($maxDate) {
-                    $q->whereDate('transaction_date', '<=', $maxDate)->where('source_model', '!=', 'Closing');
-                })->sum('credit');
-
-            $saldoDebit = 0;
-            $saldoKredit = 0;
-            if ($acc->normal_balance == 'debit') {
-                $saldo = $sumDebit - $sumKredit;
-                if ($saldo > 0)
-                    $saldoDebit = $saldo;
-                else if ($saldo < 0)
-                    $saldoKredit = abs($saldo);
-            } else {
-                $saldo = $sumKredit - $sumDebit;
-                if ($saldo > 0)
-                    $saldoKredit = $saldo;
-                else if ($saldo < 0)
-                    $saldoDebit = abs($saldo);
-            }
-
-            if ($saldoDebit > 0 || $saldoKredit > 0) {
-                $accountBalances[] = [
-                    'code' => $acc->code,
-                    'name' => $acc->name,
-                    'saldo_debit' => $saldoDebit,
-                    'saldo_kredit' => $saldoKredit
-                ];
-                $totalDebit += $saldoDebit;
-                $totalKredit += $saldoKredit;
-            }
-        }
+        $tbData = $this->buildTrialBalanceAndWorksheet((int) $selectedYear, $selectedMonth);
 
         $neracaSaldoData = [
-            'accountBalances' => $accountBalances,
-            'totalDebit' => $totalDebit,
-            'totalKredit' => $totalKredit,
+            'accountBalances' => $tbData['accountBalances'],
+            'totalDebit' => $tbData['totalDebit'],
+            'totalKredit' => $tbData['totalKredit'],
             'selectedYear' => $selectedYear,
             'selectedMonth' => $selectedMonth
         ];
@@ -2265,14 +2264,14 @@ class AccountingController extends Controller
             $sumD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                 ->whereHas('journal', function ($q) use ($selectedYear) {
                     $q->whereYear('transaction_date', $selectedYear)
-                      ->where('source_model', '!=', 'Closing')
                       ->where('is_opening', false);
+                    $this->excludeClosingJournals($q);
                 })->sum('debit');
             $sumC = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                 ->whereHas('journal', function ($q) use ($selectedYear) {
                     $q->whereYear('transaction_date', $selectedYear)
-                      ->where('source_model', '!=', 'Closing')
                       ->where('is_opening', false);
+                    $this->excludeClosingJournals($q);
                 })->sum('credit');
             $actualRevenue += ($sumC - $sumD); // Pendapatan normal balance is Credit
         }
@@ -2284,14 +2283,14 @@ class AccountingController extends Controller
             $sumD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                 ->whereHas('journal', function ($q) use ($selectedYear) {
                     $q->whereYear('transaction_date', $selectedYear)
-                      ->where('source_model', '!=', 'Closing')
                       ->where('is_opening', false);
+                    $this->excludeClosingJournals($q);
                 })->sum('debit');
             $sumC = AccountingJournalDetail::where('accounting_account_id', $acc->id)
                 ->whereHas('journal', function ($q) use ($selectedYear) {
                     $q->whereYear('transaction_date', $selectedYear)
-                      ->where('source_model', '!=', 'Closing')
                       ->where('is_opening', false);
+                    $this->excludeClosingJournals($q);
                 })->sum('credit');
             $actualBeban += ($sumD - $sumC); // Beban normal balance is Debit
         }
@@ -2370,5 +2369,929 @@ class AccountingController extends Controller
         );
 
         return Pdf::loadView('pdf.tax-calculator', $data)->setPaper('a4', 'portrait')->download('simulasi-pajak-koperasi-' . $selectedYear . '.pdf');
+    }
+
+    /**
+     * Halaman Rekapitulasi Saldo Anggota vs Neraca Lajur & Audit Rekonsiliasi Otomatis.
+     */
+    public function rekapitulasiAnggota(Request $request)
+    {
+        $data = $this->buildRekapitulasiAndReconciliationData($request);
+
+        return view('accounting.rekapitulasi-anggota', $data);
+    }
+
+    /**
+     * Export PDF / Excel Rekapitulasi Saldo Anggota beserta Ringkasan Rekonsiliasi Neraca Lajur.
+     */
+    public function rekapitulasiAnggotaExport(Request $request)
+    {
+        $data = $this->buildRekapitulasiAndReconciliationData($request);
+        $periodStr = $data['selectedMonth']
+            ? $data['selectedYear'] . '-' . str_pad((string) $data['selectedMonth'], 2, '0', STR_PAD_LEFT)
+            : (string) $data['selectedYear'];
+
+        if ($request->get('format') === 'excel') {
+            return Excel::download(
+                new ReportExport('pdf.rekapitulasi-anggota', $data, 'Rekapitulasi Anggota'),
+                'rekapitulasi-anggota-vs-neraca-lajur-' . $periodStr . '.xlsx'
+            );
+        }
+
+        return Pdf::loadView('pdf.rekapitulasi-anggota', $data)
+            ->setPaper('a4', 'landscape')
+            ->download('rekapitulasi-anggota-vs-neraca-lajur-' . $periodStr . '.pdf');
+    }
+
+    /**
+     * Aksi perbaikan rekonsiliasi 1-klik antara Buku Besar Pembantu dan Neraca Lajur.
+     */
+    public function reconcileSync(Request $request)
+    {
+        $request->validate([
+            'action' => 'required|in:fix_topup_dana_cair,restore_transit_journal,apply_exclude_delete_stale_journal,resync_source_journal,delete_orphan_journal',
+            'model_type' => 'nullable|in:Simpanan,Pinjaman,Angsuran',
+            'model_id' => 'nullable|integer',
+            'transit_id' => 'nullable|integer',
+            'journal_id' => 'nullable|integer',
+        ]);
+
+        $action = $request->action;
+        $accountingService = app(\App\Services\AccountingService::class);
+
+        if ($action === 'fix_topup_dana_cair') {
+            $pinjaman = \App\Models\Pinjaman::findOrFail($request->integer('model_id'));
+            if (!$pinjaman->isTopup()) {
+                return back()->with('error', 'Pinjaman ini bukan merupakan pencairan Top-Up.');
+            }
+            if (\App\Models\AccountingPeriod::isClosed($pinjaman->tanggal_pinjam)) {
+                return back()->with('error', 'Perbaikan gagal: Periode akuntansi pencairan pinjaman ini sudah ditutup (Closed).');
+            }
+            $expectedDanaCair = (float) $pinjaman->jumlah_pinjam - (float) ($pinjaman->sisa_pokok_lama ?? 0);
+            if ($expectedDanaCair <= 0) {
+                return back()->with('error', 'Perbaikan otomatis dilewati karena hasil (jumlah_pinjam - sisa_pokok_lama) <= 0. Periksa data pinjaman secara manual.');
+            }
+
+            \DB::transaction(function () use ($pinjaman, $expectedDanaCair, $accountingService) {
+                $pinjaman->update(['dana_cair' => $expectedDanaCair]);
+                $transit = \App\Models\DanaTransit::where('sumber', 'pinjaman')->where('referensi_id', $pinjaman->id)->first();
+                if ($transit) {
+                    $transit->update(['jumlah' => $expectedDanaCair]);
+                }
+                $accountingService->syncSourceRecord('Pinjaman', $pinjaman->id, $transit);
+            });
+
+            return back()->with('success', 'Berhasil memperbaiki dana_cair Top-Up Pinjaman #' . $pinjaman->id . ' menjadi Rp ' . number_format($expectedDanaCair, 0, ',', '.') . ' dan menyinkronkan jurnal.');
+        }
+
+        if ($action === 'restore_transit_journal') {
+            $transit = \App\Models\DanaTransit::findOrFail($request->integer('transit_id'));
+            if (\App\Models\AccountingPeriod::isClosed($transit->waktu_transaksi)) {
+                return back()->with('error', 'Perbaikan gagal: Periode akuntansi transaksi ini sudah ditutup (Closed).');
+            }
+
+            \DB::transaction(function () use ($transit, $accountingService) {
+                $transit->update([
+                    'exclude_mode' => 'none',
+                    'exclude_calculation' => false,
+                ]);
+                $accountingService->syncFromTransit($transit);
+            });
+
+            return back()->with('success', 'Status Dana Transit #' . $transit->id . ' dipulihkan ke Hitung Semua dan jurnal akuntansinya telah disinkronkan.');
+        }
+
+        if ($action === 'apply_exclude_delete_stale_journal') {
+            $transit = \App\Models\DanaTransit::findOrFail($request->integer('transit_id'));
+            if (\App\Models\AccountingPeriod::isClosed($transit->waktu_transaksi)) {
+                return back()->with('error', 'Perbaikan gagal: Periode akuntansi transaksi ini sudah ditutup (Closed).');
+            }
+
+            \DB::transaction(function () use ($transit, $accountingService) {
+                $accountingService->syncFromTransit($transit);
+            });
+
+            return back()->with('success', 'Jurnal lama untuk transaksi berstatus "' . $transit->exclude_mode . '" (Dana Transit #' . $transit->id . ') berhasil dibersihkan.');
+        }
+
+        if ($action === 'resync_source_journal') {
+            $modelType = $request->string('model_type')->toString();
+            $modelId = $request->integer('model_id');
+            if ($modelType === 'Simpanan') {
+                $record = \App\Models\Simpanan::findOrFail($modelId);
+                $date = $record->waktu_transaksi;
+            } elseif ($modelType === 'Pinjaman') {
+                $record = \App\Models\Pinjaman::findOrFail($modelId);
+                $date = $record->tanggal_pinjam;
+            } elseif ($modelType === 'Angsuran') {
+                $record = \App\Models\Angsuran::findOrFail($modelId);
+                $date = $record->waktu_bayar;
+            } else {
+                return back()->with('error', 'Jenis sumber tidak valid.');
+            }
+
+            if (\App\Models\AccountingPeriod::isClosed($date)) {
+                return back()->with('error', 'Sinkronisasi gagal: Periode akuntansi transaksi ini sudah ditutup (Closed).');
+            }
+
+            \DB::transaction(function () use ($accountingService, $modelType, $modelId) {
+                $accountingService->syncSourceRecord($modelType, $modelId);
+            });
+
+            return back()->with('success', "Jurnal $modelType #$modelId berhasil disinkronkan ulang dengan data sumber.");
+        }
+
+        // delete_orphan_journal
+        $journal = AccountingJournal::withoutGlobalScopes()->findOrFail($request->integer('journal_id'));
+        if (!in_array($journal->source_model, ['Simpanan', 'Pinjaman', 'Angsuran'], true)) {
+            return back()->with('error', 'Hanya jurnal yatim yang berasal dari Simpanan/Pinjaman/Angsuran yang boleh dihapus lewat menu ini.');
+        }
+        if (\App\Models\AccountingPeriod::isClosed($journal->transaction_date)) {
+            return back()->with('error', 'Penghapusan gagal: Periode akuntansi jurnal tersebut sudah ditutup (Closed).');
+        }
+
+        $sourceExists = match ($journal->source_model) {
+            'Simpanan' => \App\Models\Simpanan::where('id', $journal->source_id)->exists(),
+            'Pinjaman' => \App\Models\Pinjaman::where('id', $journal->source_id)->exists(),
+            'Angsuran' => \App\Models\Angsuran::whereHas('pinjaman')->where('id', $journal->source_id)->exists(),
+            default => false,
+        };
+        if ($sourceExists) {
+            return back()->with('error', 'Data sumber masih ada; gunakan tombol Sinkronkan Jurnal alih-alih hapus jurnal yatim.');
+        }
+
+        \DB::transaction(function () use ($journal) {
+            AccountingJournalDetail::withoutGlobalScopes()->where('accounting_journal_id', $journal->id)->delete();
+            $journal->delete();
+        });
+
+        return back()->with('success', 'Jurnal yatim (' . $journal->reference_code . ') berhasil dihapus dari Neraca Lajur.');
+    }
+
+    private function buildRekapitulasiAndReconciliationData(Request $request): array
+    {
+        list($availableYears, $selectedYear) = $this->getYearFilter($request);
+        $selectedYear = (int) $selectedYear;
+        $selectedMonth = $this->getMonthFilter($request);
+        $statusFilter = in_array($request->get('status'), ['semua', 'aktif', 'nonaktif'], true) ? $request->get('status') : 'semua';
+        $search = trim((string) $request->get('search', ''));
+
+        $maxDate = $selectedMonth
+            ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString()
+            : ($selectedYear . '-12-31');
+
+        $accountMeta = [
+            '3.1.1' => ['member_label' => 'Simpanan Pokok', 'normal' => 'kredit', 'member_key' => 'simp_pokok'],
+            '3.1.2' => ['member_label' => 'Simpanan Wajib', 'normal' => 'kredit', 'member_key' => 'simp_wajib'],
+            '2.1.1' => ['member_label' => 'Simpanan Sukarela', 'normal' => 'kredit', 'member_key' => 'simp_sukarela'],
+            '4.1.1' => ['member_label' => 'Jasa Pinjaman', 'normal' => 'kredit', 'member_key' => 'jasa_pinjaman'],
+            '1.1.2' => ['member_label' => 'Sisa Pinjaman (Pokok)', 'normal' => 'debit', 'member_key' => 'sisa_pinjaman'],
+        ];
+
+        $tbData = $this->buildTrialBalanceAndWorksheet($selectedYear, $selectedMonth);
+        $worksheetByCode = collect($tbData['worksheet'])->keyBy('code');
+        $trackedAccounts = AccountingAccount::whereIn('code', array_keys($accountMeta))->get()->keyBy('code');
+
+        $glBalancesByCode = [];
+        foreach ($accountMeta as $code => $meta) {
+            $wsRow = $worksheetByCode->get($code);
+            if ($wsRow) {
+                $glBalancesByCode[$code] = $meta['normal'] === 'debit'
+                    ? ((float) $wsRow['ns_d'] - (float) $wsRow['ns_k'])
+                    : ((float) $wsRow['ns_k'] - (float) $wsRow['ns_d']);
+            } else {
+                $glBalancesByCode[$code] = 0.0;
+            }
+        }
+
+        // Aggregasi semua transaksi anggota <= $maxDate (3 query efisien dengan global scope exclude_admin_operator aktif)
+        $simpanans = \App\Models\Simpanan::whereIn('jenis_simpanan', ['pokok', 'wajib', 'sukarela'])
+            ->whereDate('waktu_transaksi', '<=', $maxDate)
+            ->get();
+
+        $pinjamans = \App\Models\Pinjaman::whereDate('tanggal_pinjam', '<=', $maxDate)
+            ->get();
+
+        $angsurans = \App\Models\Angsuran::whereDate('waktu_bayar', '<=', $maxDate)
+            ->whereHas('pinjaman')
+            ->with('pinjaman:id,anggota_id')
+            ->get();
+
+        $memberStats = [];
+        $ensureMemberSlot = function (int $anggotaId) use (&$memberStats) {
+            if (!isset($memberStats[$anggotaId])) {
+                $memberStats[$anggotaId] = [
+                    'simp_pokok' => 0.0,
+                    'simp_wajib' => 0.0,
+                    'simp_sukarela' => 0.0,
+                    'jasa_pinjaman' => 0.0,
+                    'pinjaman_net' => 0.0,
+                    'angsuran_pokok' => 0.0,
+                    'has_tx' => false,
+                ];
+            }
+        };
+
+        foreach ($simpanans as $s) {
+            $ensureMemberSlot((int) $s->anggota_id);
+            $signed = $s->jenis_transaksi === 'masuk' ? (float) $s->jumlah : -(float) $s->jumlah;
+            $key = 'simp_' . $s->jenis_simpanan;
+            $memberStats[(int) $s->anggota_id][$key] += $signed;
+            $memberStats[(int) $s->anggota_id]['has_tx'] = true;
+        }
+
+        foreach ($pinjamans as $p) {
+            $ensureMemberSlot((int) $p->anggota_id);
+            $memberStats[(int) $p->anggota_id]['pinjaman_net'] += (float) $p->jumlah_pinjam - (float) ($p->sisa_pokok_lama ?? 0);
+            $memberStats[(int) $p->anggota_id]['has_tx'] = true;
+        }
+
+        foreach ($angsurans as $a) {
+            if (!$a->pinjaman) {
+                continue;
+            }
+            $aid = (int) $a->pinjaman->anggota_id;
+            $ensureMemberSlot($aid);
+            $memberStats[$aid]['angsuran_pokok'] += (float) $a->pokok_angsuran;
+            $memberStats[$aid]['jasa_pinjaman'] += (float) $a->bunga_jasa;
+            $memberStats[$aid]['has_tx'] = true;
+        }
+
+        $allGurus = \App\Models\Anggota::where('jenis_anggota', 'guru')
+            ->orderBy('nama_anggota', 'asc')
+            ->get();
+
+        $zeroTotals = fn () => [
+            'count' => 0,
+            'simp_pokok' => 0.0,
+            'simp_wajib' => 0.0,
+            'simp_sukarela' => 0.0,
+            'jumlah_simpanan' => 0.0,
+            'jasa_pinjaman' => 0.0,
+            'sisa_pinjaman' => 0.0,
+        ];
+
+        $aktifTotals = $zeroTotals();
+        $nonaktifTotals = $zeroTotals();
+        $allGuruTotals = $zeroTotals();
+        $filteredTotals = $zeroTotals();
+        $allRows = [];
+        $filteredRows = [];
+
+        foreach ($allGurus as $guru) {
+            $stat = $memberStats[$guru->id] ?? [
+                'simp_pokok' => 0.0,
+                'simp_wajib' => 0.0,
+                'simp_sukarela' => 0.0,
+                'jasa_pinjaman' => 0.0,
+                'pinjaman_net' => 0.0,
+                'angsuran_pokok' => 0.0,
+                'has_tx' => false,
+            ];
+
+            $isAktif = $guru->status === 'aktif';
+            // Guru nonaktif tanpa histori transaksi sama sekali tidak perlu memenuhi daftar utama
+            if (!$isAktif && !$stat['has_tx']) {
+                continue;
+            }
+
+            $simpPokok = (float) $stat['simp_pokok'];
+            $simpWajib = (float) $stat['simp_wajib'];
+            $simpSukarela = (float) $stat['simp_sukarela'];
+            $jumlahSimpanan = $simpPokok + $simpWajib + $simpSukarela;
+            $jasaPinjaman = (float) $stat['jasa_pinjaman'];
+            $sisaPinjaman = (float) $stat['pinjaman_net'] - (float) $stat['angsuran_pokok'];
+
+            $row = [
+                'id' => $guru->id,
+                'kode_anggota' => $guru->kode_anggota,
+                'nama_anggota' => $guru->nama_anggota,
+                'status' => $guru->status,
+                'simp_pokok' => $simpPokok,
+                'simp_wajib' => $simpWajib,
+                'simp_sukarela' => $simpSukarela,
+                'jumlah_simpanan' => $jumlahSimpanan,
+                'jasa_pinjaman' => $jasaPinjaman,
+                'sisa_pinjaman' => $sisaPinjaman,
+                'has_tx' => $stat['has_tx'],
+            ];
+
+            $allRows[] = $row;
+
+            $addToBucket = function (array &$bucket) use ($row) {
+                $bucket['count']++;
+                $bucket['simp_pokok'] += $row['simp_pokok'];
+                $bucket['simp_wajib'] += $row['simp_wajib'];
+                $bucket['simp_sukarela'] += $row['simp_sukarela'];
+                $bucket['jumlah_simpanan'] += $row['jumlah_simpanan'];
+                $bucket['jasa_pinjaman'] += $row['jasa_pinjaman'];
+                $bucket['sisa_pinjaman'] += $row['sisa_pinjaman'];
+            };
+
+            $addToBucket($allGuruTotals);
+            if ($isAktif) {
+                $addToBucket($aktifTotals);
+            } else {
+                $addToBucket($nonaktifTotals);
+            }
+
+            if ($statusFilter === 'aktif' && !$isAktif) {
+                continue;
+            }
+            if ($statusFilter === 'nonaktif' && $isAktif) {
+                continue;
+            }
+            if ($search !== '') {
+                $needle = mb_strtolower($search);
+                $haystack = mb_strtolower($guru->kode_anggota . ' ' . $guru->nama_anggota);
+                if (!str_contains($haystack, $needle)) {
+                    continue;
+                }
+            }
+
+            $filteredRows[] = $row;
+            $addToBucket($filteredTotals);
+        }
+
+        // Cek apakah ada transaksi setelah cutoff tanggal $maxDate
+        $futureTxCount = \App\Models\Simpanan::whereIn('jenis_simpanan', ['pokok', 'wajib', 'sukarela'])->whereDate('waktu_transaksi', '>', $maxDate)->count()
+            + \App\Models\Pinjaman::whereDate('tanggal_pinjam', '>', $maxDate)->count()
+            + \App\Models\Angsuran::whereHas('pinjaman')->whereDate('waktu_bayar', '>', $maxDate)->count();
+
+        $audit = $this->detectReconciliationDiscrepancies(
+            $selectedYear,
+            $selectedMonth,
+            $maxDate,
+            $accountMeta,
+            $trackedAccounts,
+            $tbData['openingOverrideCodes'],
+            $simpanans,
+            $pinjamans,
+            $angsurans
+        );
+
+        $reconciliationSummary = [];
+        foreach ($accountMeta as $code => $meta) {
+            $accObj = $trackedAccounts->get($code);
+            $mAktif = $aktifTotals[$meta['member_key']];
+            $mNonaktif = $nonaktifTotals[$meta['member_key']];
+            $mTotal = $allGuruTotals[$meta['member_key']];
+            $glVal = $glBalancesByCode[$code] ?? 0.0;
+            $diffVsAll = round($glVal - $mTotal, 2);
+            $diffVsAktif = round($glVal - $mAktif, 2);
+            $explained = round($audit['explainedByCode'][$code] ?? 0.0, 2);
+
+            $reconciliationSummary[$code] = [
+                'code' => $code,
+                'account_name' => $accObj ? $accObj->name : $meta['member_label'],
+                'member_label' => $meta['member_label'],
+                'member_aktif' => $mAktif,
+                'member_nonaktif' => $mNonaktif,
+                'member_total' => $mTotal,
+                'neraca_lajur' => $glVal,
+                'diff_vs_all' => $diffVsAll,
+                'diff_vs_aktif' => $diffVsAktif,
+                'explained_diff' => $explained,
+                'residual_diff' => round($diffVsAll - $explained, 2),
+            ];
+        }
+
+        $totalSimpananSummary = [
+            'member_aktif' => $aktifTotals['jumlah_simpanan'],
+            'member_nonaktif' => $nonaktifTotals['jumlah_simpanan'],
+            'member_total' => $allGuruTotals['jumlah_simpanan'],
+            'neraca_lajur' => ($glBalancesByCode['3.1.1'] ?? 0) + ($glBalancesByCode['3.1.2'] ?? 0) + ($glBalancesByCode['2.1.1'] ?? 0),
+        ];
+        $totalSimpananSummary['diff_vs_all'] = round($totalSimpananSummary['neraca_lajur'] - $totalSimpananSummary['member_total'], 2);
+        $totalSimpananSummary['diff_vs_aktif'] = round($totalSimpananSummary['neraca_lajur'] - $totalSimpananSummary['member_aktif'], 2);
+
+        return compact(
+            'availableYears',
+            'selectedYear',
+            'selectedMonth',
+            'maxDate',
+            'statusFilter',
+            'search',
+            'filteredRows',
+            'filteredTotals',
+            'aktifTotals',
+            'nonaktifTotals',
+            'allGuruTotals',
+            'reconciliationSummary',
+            'totalSimpananSummary',
+            'futureTxCount',
+            'audit'
+        );
+    }
+
+    /**
+     * Audit mendetail penyebab selisih (GL Neraca Lajur - Total Rekapitulasi Anggota) pada 5 akun anggota.
+     */
+    private function detectReconciliationDiscrepancies(
+        int $selectedYear,
+        ?int $selectedMonth,
+        string $maxDate,
+        array $accountMeta,
+        $trackedAccounts,
+        array $openingOverrideCodes,
+        $simpanans,
+        $pinjamans,
+        $angsurans
+    ): array {
+        $items = [];
+        $explainedByCode = array_fill_keys(array_keys($accountMeta), 0.0);
+
+        $trackedIdToCode = [];
+        foreach ($accountMeta as $code => $meta) {
+            if ($acc = $trackedAccounts->get($code)) {
+                $trackedIdToCode[$acc->id] = $code;
+            }
+        }
+
+        $computeTrackedImpacts = function ($details) use ($trackedIdToCode, $accountMeta): array {
+            $impacts = [];
+            foreach ($details as $d) {
+                if (!isset($trackedIdToCode[$d->accounting_account_id])) {
+                    continue;
+                }
+                $code = $trackedIdToCode[$d->accounting_account_id];
+                $val = $accountMeta[$code]['normal'] === 'debit'
+                    ? ((float) $d->debit - (float) $d->credit)
+                    : ((float) $d->credit - (float) $d->debit);
+                $impacts[$code] = ($impacts[$code] ?? 0.0) + $val;
+            }
+            return $impacts;
+        };
+
+        $isCodeIncludedInGl = function ($journal, string $code) use ($selectedYear, $openingOverrideCodes): bool {
+            if ($journal->source_model === 'Closing') {
+                return false;
+            }
+            if (in_array($code, $openingOverrideCodes, true)) {
+                return (int) date('Y', strtotime($journal->transaction_date)) === $selectedYear;
+            }
+            return true;
+        };
+
+        // 0. Jika terdapat Saldo Awal (SA-YYYY) untuk salah satu dari 5 akun, bandingkan nilainya vs mutasi historis < tahun terpilih
+        if (!empty($openingOverrideCodes)) {
+            $yearOpeningJournals = AccountingJournal::with('details')
+                ->whereYear('transaction_date', $selectedYear)
+                ->where('is_opening', true)
+                ->get();
+
+            $openingNetByCode = array_fill_keys(array_keys($accountMeta), 0.0);
+            foreach ($yearOpeningJournals as $oj) {
+                foreach ($computeTrackedImpacts($oj->details) as $code => $val) {
+                    $openingNetByCode[$code] += $val;
+                }
+            }
+
+            $preYearcutoff = $selectedYear . '-01-01';
+            $preYearMemberNetByCode = array_fill_keys(array_keys($accountMeta), 0.0);
+            foreach ($simpanans as $s) {
+                if ($s->waktu_transaksi < $preYearcutoff) {
+                    $c = $s->jenis_simpanan === 'pokok' ? '3.1.1' : ($s->jenis_simpanan === 'wajib' ? '3.1.2' : '2.1.1');
+                    $preYearMemberNetByCode[$c] += $s->jenis_transaksi === 'masuk' ? (float) $s->jumlah : -(float) $s->jumlah;
+                }
+            }
+            foreach ($pinjamans as $p) {
+                if ($p->tanggal_pinjam < $preYearcutoff) {
+                    $preYearMemberNetByCode['1.1.2'] += (float) $p->jumlah_pinjam - (float) ($p->sisa_pokok_lama ?? 0);
+                }
+            }
+            foreach ($angsurans as $a) {
+                if ($a->waktu_bayar < $preYearcutoff) {
+                    $preYearMemberNetByCode['1.1.2'] -= (float) $a->pokok_angsuran;
+                    $preYearMemberNetByCode['4.1.1'] += (float) $a->bunga_jasa;
+                }
+            }
+
+            foreach ($openingOverrideCodes as $code) {
+                if (!isset($accountMeta[$code])) {
+                    continue;
+                }
+                $diffSa = round($openingNetByCode[$code] - $preYearMemberNetByCode[$code], 2);
+                if (abs($diffSa) > 0.01) {
+                    $explainedByCode[$code] += $diffSa;
+                    $items[] = [
+                        'category' => 'saldo_awal_override',
+                        'severity' => 'info',
+                        'title' => "Override Saldo Awal Tahun {$selectedYear} ({$code})",
+                        'description' => "Akun {$code} menggunakan Saldo Awal {$selectedYear} sebesar Rp " . number_format($openingNetByCode[$code], 0, ',', '.') . " (menggantikan total historis anggota pra-{$selectedYear} sebesar Rp " . number_format($preYearMemberNetByCode[$code], 0, ',', '.') . ").",
+                        'account_code' => $code,
+                        'gl_amount' => $openingNetByCode[$code],
+                        'member_amount' => $preYearMemberNetByCode[$code],
+                        'impact' => $diffSa,
+                        'action' => null,
+                    ];
+                }
+            }
+        }
+
+        // Map DanaTransit sumber anggota
+        $transitsByKey = \App\Models\DanaTransit::whereIn('sumber', ['simpanan', 'pinjaman', 'angsuran'])
+            ->get()
+            ->keyBy(fn ($t) => $t->sumber . ':' . $t->referensi_id);
+
+        // Semua jurnal GL-visible <= $maxDate (kecuali Closing)
+        $glJournals = AccountingJournal::with('details')
+            ->whereDate('transaction_date', '<=', $maxDate)
+            ->get()
+            ->filter(fn ($j) => $j->source_model !== 'Closing');
+
+        $glJournalsBySource = [];
+        foreach ($glJournals as $j) {
+            if (in_array($j->source_model, ['Simpanan', 'Pinjaman', 'Angsuran'], true) && $j->source_id) {
+                $key = $j->source_model . ':' . $j->source_id;
+                $glJournalsBySource[$key][] = $j;
+            }
+        }
+
+        $computeEffectiveGlForSource = function (string $sourceKey, array $codes) use ($glJournalsBySource, $computeTrackedImpacts, $isCodeIncludedInGl): array {
+            $res = array_fill_keys($codes, 0.0);
+            $journals = $glJournalsBySource[$sourceKey] ?? [];
+            foreach ($journals as $j) {
+                $impacts = $computeTrackedImpacts($j->details);
+                foreach ($codes as $code) {
+                    if ($isCodeIncludedInGl($j, $code)) {
+                        $res[$code] += $impacts[$code] ?? 0.0;
+                    }
+                }
+            }
+            return [$res, count($journals) > 0];
+        };
+
+        // Map non-guru / anggota lookup (untuk cek anomali)
+        $anggotaNames = \App\Models\Anggota::withoutGlobalScopes()
+            ->pluck('nama_anggota', 'id');
+        $nonGuruIds = \App\Models\Anggota::where('jenis_anggota', '!=', 'guru')->pluck('id')->all();
+
+        // Track member items that fall under is_opening year exclusion (so pre-$selectedYear diffs are handled cleanly by block 0!)
+        $isPreOverrideYear = function (string $date, string $code) use ($selectedYear, $openingOverrideCodes): bool {
+            return in_array($code, $openingOverrideCodes, true)
+                && ((int) date('Y', strtotime($date)) < $selectedYear);
+        };
+
+        // 1. Audit Simpanan Pokok / Wajib / Sukarela
+        foreach ($simpanans as $s) {
+            $code = $s->jenis_simpanan === 'pokok' ? '3.1.1' : ($s->jenis_simpanan === 'wajib' ? '3.1.2' : '2.1.1');
+            $namaAnggota = $anggotaNames[$s->anggota_id] ?? ('Anggota #' . $s->anggota_id);
+
+            if (in_array((int) $s->anggota_id, $nonGuruIds, true)) {
+                // Non-guru tercatat pada simpanan guru -> masuk GL tapi tidak masuk rekap guru!
+                list($actualMap) = $computeEffectiveGlForSource('Simpanan:' . $s->id, [$code]);
+                $actualGl = $actualMap[$code];
+                if (abs($actualGl) > 0.01) {
+                    $explainedByCode[$code] += $actualGl;
+                    $items[] = [
+                        'category' => 'non_guru_member',
+                        'severity' => 'warning',
+                        'title' => "Simpanan {$s->jenis_simpanan} pada Anggota Non-Guru ({$namaAnggota})",
+                        'description' => "Simpanan #{$s->id} ({$s->waktu_transaksi}) masuk ke akun {$code} di Neraca Lajur, tetapi anggota ini bukan berjenis 'guru'.",
+                        'account_code' => $code,
+                        'gl_amount' => $actualGl,
+                        'member_amount' => 0.0,
+                        'impact' => $actualGl,
+                        'action' => null,
+                    ];
+                }
+                continue;
+            }
+
+            if ($isPreOverrideYear($s->waktu_transaksi, $code)) {
+                continue;
+            }
+
+            $expectedMember = $s->jenis_transaksi === 'masuk' ? (float) $s->jumlah : -(float) $s->jumlah;
+            list($actualMap, $hasJournal) = $computeEffectiveGlForSource('Simpanan:' . $s->id, [$code]);
+            $actualGl = $actualMap[$code];
+            $dt = $transitsByKey->get('simpanan:' . $s->id);
+            $isExcluded = $dt && ($dt->exclude_calculation || in_array($dt->exclude_mode, ['journal', 'all'], true));
+
+            if ($isExcluded) {
+                $impact = round($actualGl - $expectedMember, 2);
+                $explainedByCode[$code] += $impact;
+                $items[] = [
+                    'category' => 'dana_transit_exclude',
+                    'severity' => $hasJournal ? 'danger' : 'warning',
+                    'title' => $hasJournal
+                        ? "Status Dana Transit '{$dt->exclude_mode}', tapi Jurnal Simpanan #{$s->id} Masih Ada ({$namaAnggota})"
+                        : "Simpanan #{$s->id} ({$namaAnggota}) di-set '{$dt->exclude_mode}' di Dana Transit",
+                    'description' => $hasJournal
+                        ? "Dana Transit #{$dt->id} berstatus '{$dt->exclude_mode}' namun jurnal lamanya belum terhapus sehingga kedua sisi masih mencatat transaksi ini."
+                        : "Buku Besar Pembantu tetap menghitung simpanan ini (Rp " . number_format($expectedMember, 0, ',', '.') . "), sedangkan jurnal Neraca Lajur dinonaktifkan oleh status Dana Transit #{$dt->id}.",
+                    'account_code' => $code,
+                    'gl_amount' => $actualGl,
+                    'member_amount' => $expectedMember,
+                    'impact' => $impact,
+                    'action' => $hasJournal ? 'apply_exclude_delete_stale_journal' : 'restore_transit_journal',
+                    'alt_action' => $hasJournal ? 'restore_transit_journal' : null,
+                    'is_closed' => \App\Models\AccountingPeriod::isClosed($dt->waktu_transaksi),
+                    'transit_id' => $dt->id,
+                    'model_type' => 'Simpanan',
+                    'model_id' => $s->id,
+                ];
+            } elseif (!$hasJournal || abs($actualGl - $expectedMember) > 0.01) {
+                $impact = round($actualGl - $expectedMember, 2);
+                $explainedByCode[$code] += $impact;
+                $items[] = [
+                    'category' => 'source_journal_mismatch',
+                    'severity' => 'danger',
+                    'title' => "Jurnal Simpanan #{$s->id} ({$namaAnggota}) Tidak Sinkron",
+                    'description' => "Simpanan {$s->jenis_simpanan} tanggal {$s->waktu_transaksi} bernilai Rp " . number_format($expectedMember, 0, ',', '.') . ", tetapi jurnal di Neraca Lajur bernilai Rp " . number_format($actualGl, 0, ',', '.') . ".",
+                    'account_code' => $code,
+                    'gl_amount' => $actualGl,
+                    'member_amount' => $expectedMember,
+                    'impact' => $impact,
+                    'action' => 'resync_source_journal',
+                    'is_closed' => \App\Models\AccountingPeriod::isClosed($s->waktu_transaksi),
+                    'model_type' => 'Simpanan',
+                    'model_id' => $s->id,
+                ];
+            }
+        }
+
+        // 2. Audit Pinjaman (termasuk korupsi dana_cair Top-Up seperti Pinjaman #70)
+        foreach ($pinjamans as $p) {
+            $code = '1.1.2';
+            $namaAnggota = $anggotaNames[$p->anggota_id] ?? ('Anggota #' . $p->anggota_id);
+
+            if (in_array((int) $p->anggota_id, $nonGuruIds, true)) {
+                list($actualMap) = $computeEffectiveGlForSource('Pinjaman:' . $p->id, [$code]);
+                $actualGl = $actualMap[$code];
+                if (abs($actualGl) > 0.01) {
+                    $explainedByCode[$code] += $actualGl;
+                    $items[] = [
+                        'category' => 'non_guru_member',
+                        'severity' => 'warning',
+                        'title' => "Pinjaman pada Anggota Non-Guru ({$namaAnggota})",
+                        'description' => "Pinjaman #{$p->id} ({$p->tanggal_pinjam}) tercatat pada akun 1.1.2 di Neraca Lajur, tetapi anggota ini bukan 'guru'.",
+                        'account_code' => $code,
+                        'gl_amount' => $actualGl,
+                        'member_amount' => 0.0,
+                        'impact' => $actualGl,
+                        'action' => null,
+                    ];
+                }
+                continue;
+            }
+
+            if ($isPreOverrideYear($p->tanggal_pinjam, $code)) {
+                continue;
+            }
+
+            $expectedMember = (float) $p->jumlah_pinjam - (float) ($p->sisa_pokok_lama ?? 0);
+            list($actualMap, $hasJournal) = $computeEffectiveGlForSource('Pinjaman:' . $p->id, [$code]);
+            $actualGl = $actualMap[$code];
+            $dt = $transitsByKey->get('pinjaman:' . $p->id);
+            $isExcluded = $dt && ($dt->exclude_calculation || in_array($dt->exclude_mode, ['journal', 'all'], true));
+
+            if ($p->isTopup() && abs((float) $p->dana_cair - $expectedMember) > 0.01) {
+                $impact = round($actualGl - $expectedMember, 2);
+                $explainedByCode[$code] += $impact;
+                $items[] = [
+                    'category' => 'corrupted_topup_dana_cair',
+                    'severity' => 'danger',
+                    'title' => "Data dana_cair Top-Up Pinjaman #{$p->id} ({$namaAnggota}) Tidak Konsisten",
+                    'description' => "Pinjaman Top-Up #{$p->id} ({$p->tanggal_pinjam}): Total Pinjaman Rp " . number_format($p->jumlah_pinjam, 0, ',', '.') . " dengan Sisa Pokok Lama Rp " . number_format($p->sisa_pokok_lama, 0, ',', '.') . ", seharusnya dana_cair = Rp " . number_format($expectedMember, 0, ',', '.') . ", tetapi tersimpan Rp " . number_format($p->dana_cair, 0, ',', '.') . ".",
+                    'account_code' => $code,
+                    'gl_amount' => $actualGl,
+                    'member_amount' => $expectedMember,
+                    'impact' => $impact,
+                    'action' => 'fix_topup_dana_cair',
+                    'is_closed' => \App\Models\AccountingPeriod::isClosed($p->tanggal_pinjam),
+                    'model_type' => 'Pinjaman',
+                    'model_id' => $p->id,
+                ];
+            } elseif ($isExcluded) {
+                $impact = round($actualGl - $expectedMember, 2);
+                $explainedByCode[$code] += $impact;
+                $items[] = [
+                    'category' => 'dana_transit_exclude',
+                    'severity' => $hasJournal ? 'danger' : 'warning',
+                    'title' => $hasJournal
+                        ? "Status Dana Transit '{$dt->exclude_mode}', tapi Jurnal Pinjaman #{$p->id} Masih Ada ({$namaAnggota})"
+                        : "Pinjaman #{$p->id} ({$namaAnggota}) di-set '{$dt->exclude_mode}' di Dana Transit",
+                    'description' => $hasJournal
+                        ? "Dana Transit #{$dt->id} berstatus '{$dt->exclude_mode}' (Rp " . number_format($p->dana_cair, 0, ',', '.') . ") namun jurnal lamanya masih tercatat di Neraca Lajur."
+                        : "Buku Besar Pembantu tetap menghitung pencairan bersih Rp " . number_format($expectedMember, 0, ',', '.') . " ke Sisa Pinjaman, sedangkan jurnal 1.1.2 dinonaktifkan oleh status Dana Transit #{$dt->id} ('{$dt->exclude_mode}').",
+                    'account_code' => $code,
+                    'gl_amount' => $actualGl,
+                    'member_amount' => $expectedMember,
+                    'impact' => $impact,
+                    'action' => $hasJournal ? 'apply_exclude_delete_stale_journal' : 'restore_transit_journal',
+                    'alt_action' => $hasJournal ? 'restore_transit_journal' : null,
+                    'is_closed' => \App\Models\AccountingPeriod::isClosed($dt->waktu_transaksi),
+                    'transit_id' => $dt->id,
+                    'model_type' => 'Pinjaman',
+                    'model_id' => $p->id,
+                ];
+            } elseif (!$hasJournal || abs($actualGl - $expectedMember) > 0.01) {
+                $impact = round($actualGl - $expectedMember, 2);
+                $explainedByCode[$code] += $impact;
+                $items[] = [
+                    'category' => 'source_journal_mismatch',
+                    'severity' => 'danger',
+                    'title' => "Jurnal Pinjaman #{$p->id} ({$namaAnggota}) Tidak Sinkron",
+                    'description' => "Pinjaman tanggal {$p->tanggal_pinjam} bernilai bersih Rp " . number_format($expectedMember, 0, ',', '.') . ", tetapi jurnal 1.1.2 di Neraca Lajur tercatat Rp " . number_format($actualGl, 0, ',', '.') . ".",
+                    'account_code' => $code,
+                    'gl_amount' => $actualGl,
+                    'member_amount' => $expectedMember,
+                    'impact' => $impact,
+                    'action' => 'resync_source_journal',
+                    'is_closed' => \App\Models\AccountingPeriod::isClosed($p->tanggal_pinjam),
+                    'model_type' => 'Pinjaman',
+                    'model_id' => $p->id,
+                ];
+            }
+        }
+
+        // 3. Audit Angsuran (1.1.2 Piutang Pokok & 4.1.1 Jasa Pinjaman)
+        foreach ($angsurans as $a) {
+            $aid = (int) ($a->pinjaman->anggota_id ?? 0);
+            $namaAnggota = $anggotaNames[$aid] ?? ('Anggota #' . $aid);
+            $isNonGuru = in_array($aid, $nonGuruIds, true);
+
+            list($actualMap, $hasJournal) = $computeEffectiveGlForSource('Angsuran:' . $a->id, ['1.1.2', '4.1.1']);
+            $dt = $transitsByKey->get('angsuran:' . $a->id);
+            $isExcluded = $dt && ($dt->exclude_calculation || in_array($dt->exclude_mode, ['journal', 'all'], true));
+
+            foreach (['1.1.2' => -(float) $a->pokok_angsuran, '4.1.1' => (float) $a->bunga_jasa] as $code => $expectedVal) {
+                if (!$isNonGuru && $isPreOverrideYear($a->waktu_bayar, $code)) {
+                    continue;
+                }
+                $expectedMember = $isNonGuru ? 0.0 : $expectedVal;
+                $actualGl = $actualMap[$code];
+                if (abs($expectedMember) < 0.01 && abs($actualGl) < 0.01) {
+                    continue;
+                }
+
+                $impact = round($actualGl - $expectedMember, 2);
+                if ($isNonGuru) {
+                    $explainedByCode[$code] += $impact;
+                    $items[] = [
+                        'category' => 'non_guru_member',
+                        'severity' => 'warning',
+                        'title' => "Angsuran pada Anggota Non-Guru ({$namaAnggota})",
+                        'description' => "Angsuran #{$a->id} ({$a->waktu_bayar}) masuk ke {$code} Neraca Lajur, tetapi anggota bukan 'guru'.",
+                        'account_code' => $code,
+                        'gl_amount' => $actualGl,
+                        'member_amount' => 0.0,
+                        'impact' => $impact,
+                        'action' => null,
+                    ];
+                } elseif ($isExcluded) {
+                    $explainedByCode[$code] += $impact;
+                    $items[] = [
+                        'category' => 'dana_transit_exclude',
+                        'severity' => $hasJournal ? 'danger' : 'warning',
+                        'title' => $hasJournal
+                            ? "Status Dana Transit '{$dt->exclude_mode}', tapi Jurnal Angsuran #{$a->id} Masih Ada ({$namaAnggota})"
+                            : "Angsuran #{$a->id} ({$namaAnggota}) di-set '{$dt->exclude_mode}' di Dana Transit",
+                        'description' => "Komponen akun {$code} pada Angsuran #{$a->id} ({$a->waktu_bayar}) sebesar Rp " . number_format($expectedMember, 0, ',', '.') . " berstatus Dana Transit '{$dt->exclude_mode}'.",
+                        'account_code' => $code,
+                        'gl_amount' => $actualGl,
+                        'member_amount' => $expectedMember,
+                        'impact' => $impact,
+                        'action' => $hasJournal ? 'apply_exclude_delete_stale_journal' : 'restore_transit_journal',
+                        'alt_action' => $hasJournal ? 'restore_transit_journal' : null,
+                        'is_closed' => \App\Models\AccountingPeriod::isClosed($dt->waktu_transaksi),
+                        'transit_id' => $dt->id,
+                        'model_type' => 'Angsuran',
+                        'model_id' => $a->id,
+                    ];
+                } elseif (!$hasJournal || abs($impact) > 0.01) {
+                    $explainedByCode[$code] += $impact;
+                    $items[] = [
+                        'category' => 'source_journal_mismatch',
+                        'severity' => 'danger',
+                        'title' => "Jurnal Angsuran #{$a->id} ({$namaAnggota}) Tidak Sinkron pada Akun {$code}",
+                        'description' => "Angsuran tanggal {$a->waktu_bayar} berbeda antara Buku Besar Pembantu (Rp " . number_format($expectedMember, 0, ',', '.') . ") dan Neraca Lajur (Rp " . number_format($actualGl, 0, ',', '.') . ").",
+                        'account_code' => $code,
+                        'gl_amount' => $actualGl,
+                        'member_amount' => $expectedMember,
+                        'impact' => $impact,
+                        'action' => 'resync_source_journal',
+                        'is_closed' => \App\Models\AccountingPeriod::isClosed($a->waktu_bayar),
+                        'model_type' => 'Angsuran',
+                        'model_id' => $a->id,
+                    ];
+                }
+            }
+        }
+
+        // 4. Audit Jurnal Yatim (Orphan) & Jurnal Manual/Direct GL pada 5 akun anggota
+        $existingSimpananIds = array_flip($simpanans->pluck('id')->all());
+        $existingPinjamanIds = array_flip($pinjamans->pluck('id')->all());
+        $existingAngsuranIds = array_flip($angsurans->pluck('id')->all());
+
+        // Juga ambil semua ID tanpa batasan tanggal <= $maxDate untuk membedakan yatim vs beda periode tanggal
+        $allSimpananDates = \App\Models\Simpanan::pluck('waktu_transaksi', 'id');
+        $allPinjamanDates = \App\Models\Pinjaman::pluck('tanggal_pinjam', 'id');
+        $allAngsuranDates = \App\Models\Angsuran::whereHas('pinjaman')->pluck('waktu_bayar', 'id');
+
+        foreach ($glJournals as $j) {
+            if ($j->is_opening && in_array(date('Y', strtotime($j->transaction_date)), [$selectedYear], true)) {
+                // Sudah diaudit di blok Override Saldo Awal
+                $impacts = $computeTrackedImpacts($j->details);
+                $hasNonOverride = false;
+                foreach ($impacts as $code => $val) {
+                    if (!in_array($code, $openingOverrideCodes, true)) {
+                        $hasNonOverride = true;
+                    }
+                }
+                if (!$hasNonOverride) {
+                    continue;
+                }
+            }
+
+            $impacts = $computeTrackedImpacts($j->details);
+            if (empty($impacts)) {
+                continue;
+            }
+
+            if (in_array($j->source_model, ['Simpanan', 'Pinjaman', 'Angsuran'], true)) {
+                $inPeriod = match ($j->source_model) {
+                    'Simpanan' => isset($existingSimpananIds[$j->source_id]),
+                    'Pinjaman' => isset($existingPinjamanIds[$j->source_id]),
+                    'Angsuran' => isset($existingAngsuranIds[$j->source_id]),
+                };
+                if ($inPeriod) {
+                    continue; // Sudah diaudit di langkah 1..3
+                }
+
+                $sourceDateOtherPeriod = match ($j->source_model) {
+                    'Simpanan' => $allSimpananDates->get($j->source_id),
+                    'Pinjaman' => $allPinjamanDates->get($j->source_id),
+                    'Angsuran' => $allAngsuranDates->get($j->source_id),
+                };
+
+                foreach ($impacts as $code => $val) {
+                    if (!$isCodeIncludedInGl($j, $code) || abs($val) < 0.01) {
+                        continue;
+                    }
+                    $explainedByCode[$code] += $val;
+                    if ($sourceDateOtherPeriod) {
+                        $items[] = [
+                            'category' => 'date_cutoff_mismatch',
+                            'severity' => 'warning',
+                            'title' => "Tanggal Jurnal ({$j->reference_code}) Berbeda Periode dengan {$j->source_model} #{$j->source_id}",
+                            'description' => "Jurnal bertanggal {$j->transaction_date} (<= {$maxDate}) sehingga masuk Neraca Lajur, sedangkan data asalnya bertanggal {$sourceDateOtherPeriod} (> {$maxDate}).",
+                            'account_code' => $code,
+                            'gl_amount' => $val,
+                            'member_amount' => 0.0,
+                            'impact' => $val,
+                            'action' => 'resync_source_journal',
+                            'is_closed' => \App\Models\AccountingPeriod::isClosed($j->transaction_date) || \App\Models\AccountingPeriod::isClosed($sourceDateOtherPeriod),
+                            'model_type' => $j->source_model,
+                            'model_id' => $j->source_id,
+                        ];
+                    } else {
+                        $items[] = [
+                            'category' => 'orphan_journal',
+                            'severity' => 'danger',
+                            'title' => "Jurnal Yatim {$j->reference_code} ({$j->source_model} #{$j->source_id})",
+                            'description' => "Data asal {$j->source_model} #{$j->source_id} sudah tidak ditemukan di database anggota, namun jurnalnya ({$j->transaction_date}: {$j->description}) masih tercatat di Neraca Lajur.",
+                            'account_code' => $code,
+                            'gl_amount' => $val,
+                            'member_amount' => 0.0,
+                            'impact' => $val,
+                            'action' => 'delete_orphan_journal',
+                            'is_closed' => \App\Models\AccountingPeriod::isClosed($j->transaction_date),
+                            'journal_id' => $j->id,
+                        ];
+                    }
+                }
+            } else {
+                // Jurnal Manual / DanaTransit manual / source_model NULL yang langsung menyentuh akun anggota
+                $sourceLabel = $j->source_model ?: 'Manual/Lainnya';
+                foreach ($impacts as $code => $val) {
+                    if (!$isCodeIncludedInGl($j, $code) || abs($val) < 0.01) {
+                        continue;
+                    }
+                    if ($j->is_opening && in_array($code, $openingOverrideCodes, true)) {
+                        continue;
+                    }
+                    $explainedByCode[$code] += $val;
+                    $items[] = [
+                        'category' => 'direct_gl_journal',
+                        'severity' => 'info',
+                        'title' => "Jurnal Langsung Buku Besar ({$j->reference_code} / {$sourceLabel})",
+                        'description' => "Jurnal tanggal {$j->transaction_date} (\"{$j->description}\") mencatat Rp " . number_format($val, 0, ',', '.') . " langsung ke akun {$code} tanpa melalui tabel Simpanan/Pinjaman anggota.",
+                        'account_code' => $code,
+                        'gl_amount' => $val,
+                        'member_amount' => 0.0,
+                        'impact' => $val,
+                        'action' => null,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'items' => $items,
+            'explainedByCode' => $explainedByCode,
+        ];
     }
 }

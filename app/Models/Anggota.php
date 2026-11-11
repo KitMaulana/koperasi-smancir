@@ -333,8 +333,54 @@ class Anggota extends Model
             static::clearAdminOperatorCache();
         });
 
-        // When Anggota is deleted, also delete the linked User account
+        // Before Anggota is deleted, clean up linked journals, transit rows, and User account
         static::deleting(function ($anggota) {
+            $simpananIds = Simpanan::withoutGlobalScopes()
+                ->where('anggota_id', $anggota->id)
+                ->pluck('id');
+            $pinjamanIds = Pinjaman::withoutGlobalScopes()
+                ->where('anggota_id', $anggota->id)
+                ->pluck('id');
+            $angsuranIds = $pinjamanIds->isNotEmpty()
+                ? Angsuran::withoutGlobalScopes()->whereIn('pinjaman_id', $pinjamanIds)->pluck('id')
+                : collect();
+
+            if ($simpananIds->isNotEmpty()) {
+                DanaTransit::where('sumber', 'simpanan')->whereIn('referensi_id', $simpananIds)->delete();
+            }
+            if ($pinjamanIds->isNotEmpty()) {
+                DanaTransit::where('sumber', 'pinjaman')->whereIn('referensi_id', $pinjamanIds)->delete();
+            }
+            if ($angsuranIds->isNotEmpty()) {
+                DanaTransit::where('sumber', 'angsuran')->whereIn('referensi_id', $angsuranIds)->delete();
+            }
+
+            $journalIds = AccountingJournal::withoutGlobalScopes()
+                ->where(function ($q) use ($anggota, $simpananIds, $pinjamanIds, $angsuranIds) {
+                    $q->where('anggota_id', $anggota->id);
+                    if ($simpananIds->isNotEmpty()) {
+                        $q->orWhere(function ($sub) use ($simpananIds) {
+                            $sub->where('source_model', 'Simpanan')->whereIn('source_id', $simpananIds);
+                        });
+                    }
+                    if ($pinjamanIds->isNotEmpty()) {
+                        $q->orWhere(function ($sub) use ($pinjamanIds) {
+                            $sub->where('source_model', 'Pinjaman')->whereIn('source_id', $pinjamanIds);
+                        });
+                    }
+                    if ($angsuranIds->isNotEmpty()) {
+                        $q->orWhere(function ($sub) use ($angsuranIds) {
+                            $sub->where('source_model', 'Angsuran')->whereIn('source_id', $angsuranIds);
+                        });
+                    }
+                })
+                ->pluck('id');
+
+            if ($journalIds->isNotEmpty()) {
+                AccountingJournalDetail::whereIn('accounting_journal_id', $journalIds)->delete();
+                AccountingJournal::withoutGlobalScopes()->whereIn('id', $journalIds)->delete();
+            }
+
             if (static::$isSyncing) return;
 
             static::$isSyncing = true;

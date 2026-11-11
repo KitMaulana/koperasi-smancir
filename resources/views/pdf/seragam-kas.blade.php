@@ -40,7 +40,7 @@
                 <td colspan="3" class="text-end">TOTAL</td>
                 <td class="text-end">{{ number_format($kasData->sum('debit'), 0, ',', '.') }}</td>
                 <td class="text-end">{{ number_format($kasData->sum('kredit'), 0, ',', '.') }}</td>
-                <td class="text-end">{{ number_format($kasData->sum('debit') - $kasData->sum('kredit'), 0, ',', '.') }}</td>
+                <td class="text-end">{{ number_format($saldoAwal + $kasData->sum('debit') - $kasData->sum('kredit'), 0, ',', '.') }}</td>
             </tr>
         </tfoot>
     </table>

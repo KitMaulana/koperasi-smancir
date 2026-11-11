@@ -1,9 +1,10 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);">Buku Besar Pembantu</h4>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ route('accounting.rekapitulasi_anggota') }}" class="btn btn-outline-primary fw-bold"><i class="fa-solid fa-scale-balanced me-1"></i> Rekap &amp; Rekonsiliasi Neraca</a>
         <a href="#" data-bs-toggle="modal" data-bs-target="#modalExportSemua" class="btn btn-outline-danger fw-bold"><i class="fa-solid fa-file-zipper"></i> Export Semua Guru (ZIP)</a>
         @if($selectedGuru)
         <a href="{{ route('accounting.buku_besar_pembantu.print', request()->query()) }}" target="_blank" class="btn btn-outline-secondary fw-bold"><i class="fa-solid fa-print"></i> Cetak</a>
@@ -43,9 +44,17 @@
                     </div>
 
                     <div class="mt-3 p-3 rounded-3 bg-light" style="font-size: 12px;">
+                        <div class="form-check mb-2">
+                            <input type="hidden" name="include_nonaktif" value="0">
+                            <input class="form-check-input" type="checkbox" name="include_nonaktif" value="1" id="includeNonaktifExport" checked>
+                            <label class="form-check-label fw-bold" for="includeNonaktifExport">
+                                Sertakan Guru Nonaktif yang Memiliki Saldo/Riwayat Transaksi ({{ $guruList->where('status', '!=', 'aktif')->count() }} anggota)
+                            </label>
+                            <div class="text-muted" style="font-size: 11px;">Direkomendasikan aktif agar jumlah total rekapitulasi cocok dengan Neraca Lajur.</div>
+                        </div>
                         <div class="d-flex align-items-center gap-2 mb-2">
                             <i class="fa-solid fa-users text-primary"></i>
-                            <strong>Total Guru Aktif: {{ \App\Models\Anggota::where('jenis_anggota', 'guru')->where('status', 'aktif')->count() }} anggota</strong>
+                            <strong>Guru Aktif: {{ $guruList->where('status', 'aktif')->count() }} anggota &bull; Total Termasuk Riwayat Nonaktif: {{ $guruList->count() }} anggota</strong>
                         </div>
                         <div class="text-muted">
                             <i class="fa-solid fa-clock me-1"></i> Proses mungkin memakan waktu beberapa saat tergantung jumlah anggota.
@@ -72,7 +81,7 @@
                     <option value="">-- Pilih Guru --</option>
                     @foreach($guruList as $guru)
                         <option value="{{ $guru->id }}" {{ request('anggota_id') == $guru->id ? 'selected' : '' }}>
-                            {{ $guru->kode_anggota }} - {{ $guru->nama_anggota }}
+                            {{ $guru->kode_anggota }} - {{ $guru->nama_anggota }}{{ $guru->status !== 'aktif' ? ' [Nonaktif]' : '' }}
                         </option>
                     @endforeach
                 </select>
@@ -120,36 +129,37 @@
                     $saldoSukarela = $entriesSimpananSukarela->sum('credit') - $entriesSimpananSukarela->sum('debit');
                     $saldoJasa = $entriesJasa->sum('credit') - $entriesJasa->sum('debit');
                     $saldoAngsuran = $entriesAngsuranPokok->sum('debit') - $entriesAngsuranPokok->sum('credit');
+                    $fmtRpCard = fn ($val) => ($val < 0 ? '-Rp ' : 'Rp ') . number_format(abs($val), 0, ',', '.');
                 @endphp
                 <div class="row g-2">
                     <div class="col">
                         <div class="border rounded-3 p-2 text-center bg-light">
                             <div class="text-muted fw-bold" style="font-size: 10px;">SIMP. POKOK</div>
-                            <div class="fw-bold {{ $saldoPokok >= 0 ? 'text-success' : 'text-danger' }}" style="font-size: 14px;">Rp {{ number_format(abs($saldoPokok), 0, ',', '.') }}</div>
+                            <div class="fw-bold {{ $saldoPokok >= 0 ? 'text-success' : 'text-danger' }}" style="font-size: 14px;">{{ $fmtRpCard($saldoPokok) }}</div>
                         </div>
                     </div>
                     <div class="col">
                         <div class="border rounded-3 p-2 text-center bg-light">
                             <div class="text-muted fw-bold" style="font-size: 10px;">SIMP. WAJIB</div>
-                            <div class="fw-bold {{ $saldoWajib >= 0 ? 'text-success' : 'text-danger' }}" style="font-size: 14px;">Rp {{ number_format(abs($saldoWajib), 0, ',', '.') }}</div>
+                            <div class="fw-bold {{ $saldoWajib >= 0 ? 'text-success' : 'text-danger' }}" style="font-size: 14px;">{{ $fmtRpCard($saldoWajib) }}</div>
                         </div>
                     </div>
                     <div class="col">
                         <div class="border rounded-3 p-2 text-center bg-light">
                             <div class="text-muted fw-bold" style="font-size: 10px;">SIMP. SUKARELA</div>
-                            <div class="fw-bold {{ $saldoSukarela >= 0 ? 'text-success' : 'text-danger' }}" style="font-size: 14px;">Rp {{ number_format(abs($saldoSukarela), 0, ',', '.') }}</div>
+                            <div class="fw-bold {{ $saldoSukarela >= 0 ? 'text-success' : 'text-danger' }}" style="font-size: 14px;">{{ $fmtRpCard($saldoSukarela) }}</div>
                         </div>
                     </div>
                     <div class="col">
                         <div class="border rounded-3 p-2 text-center bg-light">
                             <div class="text-muted fw-bold" style="font-size: 10px;">JASA PINJAMAN</div>
-                            <div class="fw-bold text-info" style="font-size: 14px;">Rp {{ number_format(abs($saldoJasa), 0, ',', '.') }}</div>
+                            <div class="fw-bold {{ $saldoJasa >= 0 ? 'text-info' : 'text-danger' }}" style="font-size: 14px;">{{ $fmtRpCard($saldoJasa) }}</div>
                         </div>
                     </div>
                     <div class="col">
                         <div class="border rounded-3 p-2 text-center" style="background: linear-gradient(135deg, #0A3D73 0%, #1565C0 100%);">
                             <div class="text-white fw-bold" style="font-size: 10px; opacity: 0.8;">SISA PINJAMAN</div>
-                            <div class="fw-bold text-white" style="font-size: 14px;">Rp {{ number_format(abs($saldoAngsuran), 0, ',', '.') }}</div>
+                            <div class="fw-bold {{ $saldoAngsuran >= 0 ? 'text-white' : 'text-warning' }}" style="font-size: 14px;">{{ $fmtRpCard($saldoAngsuran) }}</div>
                             <div class="text-white" style="font-size: 9px; opacity: 0.7;">{{ $saldoAngsuran >= 0 ? 'Debit' : 'Kredit' }}</div>
                         </div>
                     </div>

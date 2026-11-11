@@ -92,14 +92,14 @@ class PinjamanController extends Controller
             return back()->with('error', 'Pengajuan ditolak: Akun Admin / Operator hanya berfungsi sebagai operator penginput data dan tidak dihitung sebagai anggota maupun akuntansi koperasi.');
         }
 
+        if (\App\Models\AccountingPeriod::isClosed($request->tanggal_pinjam)) {
+            return back()->with('error', 'Pencairan gagal: Periode akuntansi untuk tanggal pinjaman tersebut sudah ditutup (Closed).');
+        }
+
         // Lock: prevent double submissions for the same member within 3 seconds
         $lockKey = 'lock_pinjaman_' . $request->anggota_id;
         if (!\Illuminate\Support\Facades\Cache::add($lockKey, true, 3)) {
             return back()->with('error', 'Gagal: Transaksi sedang diproses. Mohon tunggu 3 detik untuk menginput data baru pada nama yang sama.');
-        }
-
-        if (\App\Models\AccountingPeriod::isClosed(now())) {
-            return back()->with('error', 'Pencairan gagal: Periode akuntansi saat ini sudah ditutup (Closed).');
         }
 
         // Check if guru has an active loan (Top-Up scenario)
@@ -215,8 +215,15 @@ class PinjamanController extends Controller
             return back()->with('error', 'Gagal: Nominal pinjaman tidak bisa diubah karena sudah ada riwayat angsuran. Silakan hapus angsuran terlebih dahulu jika ingin mengubah nominal pinjaman.');
         }
 
-        \DB::transaction(function () use ($pinjaman, $request) {
-            $danaCair = $pinjaman->isTopup() ? ($request->jumlah_pinjam - $pinjaman->sisa_pokok_lama) : $request->jumlah_pinjam;
+        $danaCair = $pinjaman->isTopup()
+            ? ($request->jumlah_pinjam - (float) $pinjaman->sisa_pokok_lama)
+            : (float) $request->jumlah_pinjam;
+
+        if ($pinjaman->isTopup() && $danaCair <= 0) {
+            return back()->with('error', 'Gagal: Nominal total pinjaman Top-Up harus lebih besar dari sisa pokok pinjaman lama (Rp ' . number_format((float) $pinjaman->sisa_pokok_lama, 0, ',', '.') . ').');
+        }
+
+        \DB::transaction(function () use ($pinjaman, $request, $danaCair) {
             $pinjaman->update([
                 'jumlah_pinjam' => $request->jumlah_pinjam,
                 'lama_angsuran' => $request->lama_angsuran,
@@ -233,13 +240,16 @@ class PinjamanController extends Controller
                 ]);
             }
 
-            // Update Jurnal
+            // Update Jurnal (hormati status exclude_mode apabila transaksi memang dikecualikan dari jurnal)
             $accountingService = app(\App\Services\AccountingService::class);
             $accountingService->deleteJournal('Pinjaman', $pinjaman->id);
-            if ($pinjaman->isTopup()) {
-                $accountingService->recordPinjamanTopup($pinjaman, $danaCair, $pinjaman->sisa_pokok_lama);
-            } else {
-                $accountingService->recordPinjaman($pinjaman);
+            $shouldSkipJournal = $danaTransit && ($danaTransit->exclude_calculation || in_array($danaTransit->exclude_mode, ['journal', 'all'], true));
+            if (!$shouldSkipJournal) {
+                if ($pinjaman->isTopup()) {
+                    $accountingService->recordPinjamanTopup($pinjaman, $danaCair, $pinjaman->sisa_pokok_lama);
+                } else {
+                    $accountingService->recordPinjaman($pinjaman);
+                }
             }
         });
 
@@ -468,29 +478,41 @@ class PinjamanController extends Controller
 
     public function destroy($id)
     {
-        $pinjaman = Pinjaman::findOrFail($id);
+        $pinjaman = Pinjaman::with(['angsurans', 'parentPinjaman'])->findOrFail($id);
 
-        // Delete Dana Transit for angsuran
+        if (\App\Models\AccountingPeriod::isClosed($pinjaman->tanggal_pinjam)) {
+            return back()->with('error', 'Penghapusan gagal: Periode akuntansi pencairan pinjaman ini sudah ditutup (Closed).');
+        }
+
         foreach ($pinjaman->angsurans as $angsuran) {
-            \App\Models\DanaTransit::where('sumber', 'angsuran')->where('referensi_id', $angsuran->id)->delete();
-        }
-        // Delete Dana Transit for pinjaman pencairan
-        \App\Models\DanaTransit::where('sumber', 'pinjaman')->where('referensi_id', $pinjaman->id)->delete();
-
-        // Delete Accounting Journal
-        $accountingService = app(\App\Services\AccountingService::class);
-        foreach ($pinjaman->angsurans as $angsuran) {
-            $accountingService->deleteJournal('Angsuran', $angsuran->id);
-            $angsuran->delete();
+            if (\App\Models\AccountingPeriod::isClosed($angsuran->waktu_bayar)) {
+                return back()->with('error', 'Penghapusan gagal: Terdapat riwayat angsuran pada periode akuntansi yang sudah ditutup (Closed).');
+            }
         }
 
-        // If this was a top-up, revert the parent pinjaman to berjalan
-        if ($pinjaman->isTopup() && $pinjaman->parentPinjaman) {
-            $pinjaman->parentPinjaman->update(['status' => 'berjalan']);
+        if ($pinjaman->topupPinjaman()->exists()) {
+            return back()->with('error', 'Penghapusan gagal: Pinjaman ini sudah diteruskan ke pinjaman Top-Up. Hapus pinjaman Top-Up turunannya terlebih dahulu.');
         }
-        
-        $accountingService->deleteJournal('Pinjaman', $pinjaman->id);
-        $pinjaman->delete();
+
+        \DB::transaction(function () use ($pinjaman) {
+            $accountingService = app(\App\Services\AccountingService::class);
+
+            foreach ($pinjaman->angsurans as $angsuran) {
+                \App\Models\DanaTransit::where('sumber', 'angsuran')->where('referensi_id', $angsuran->id)->delete();
+                $accountingService->deleteJournal('Angsuran', $angsuran->id);
+                $angsuran->delete();
+            }
+
+            \App\Models\DanaTransit::where('sumber', 'pinjaman')->where('referensi_id', $pinjaman->id)->delete();
+
+            // If this was a top-up, revert the parent pinjaman to berjalan
+            if ($pinjaman->isTopup() && $pinjaman->parentPinjaman) {
+                $pinjaman->parentPinjaman->update(['status' => 'berjalan']);
+            }
+
+            $accountingService->deleteJournal('Pinjaman', $pinjaman->id);
+            $pinjaman->delete();
+        });
 
         return back()->with('success', 'Data Pinjaman beserta riwayat angsuran berhasil dihapus.');
     }
@@ -498,39 +520,39 @@ class PinjamanController extends Controller
     public function destroyAngsuran($id)
     {
         $angsuran = \App\Models\Angsuran::findOrFail($id);
+
+        if (\App\Models\AccountingPeriod::isClosed($angsuran->waktu_bayar)) {
+            return back()->with('error', 'Penghapusan gagal: Periode akuntansi angsuran tersebut sudah ditutup (Closed).');
+        }
+
         $pinjaman = $angsuran->pinjaman;
 
-        // Revert terbayar_pokok_lama if applicable
-        if ($pinjaman->isTopup() && $angsuran->pokok_angsuran > 0) {
-            // Recalculate: we need to figure out how much of this angsuran's pokok went to pokok lama
-            // Since pokok goes to lama first, we need to recalculate from remaining angsurans
-            // For simplicity, we'll recalculate after deletion
-        }
+        \DB::transaction(function () use ($angsuran, $pinjaman) {
+            // Cleanup Dana Transit
+            \App\Models\DanaTransit::where('sumber', 'angsuran')->where('referensi_id', $angsuran->id)->delete();
 
-        // Cleanup Dana Transit
-        \App\Models\DanaTransit::where('sumber', 'angsuran')->where('referensi_id', $angsuran->id)->delete();
+            // Cleanup Accounting Journal
+            $accountingService = app(\App\Services\AccountingService::class);
+            $accountingService->deleteJournal('Angsuran', $angsuran->id);
 
-        // Cleanup Accounting Journal
-        $accountingService = app(\App\Services\AccountingService::class);
-        $accountingService->deleteJournal('Angsuran', $angsuran->id);
+            $angsuran->delete();
 
-        $angsuran->delete();
+            // Recalculate terbayar_pokok_lama from remaining angsurans if top-up
+            if ($pinjaman->isTopup()) {
+                $this->recalculatePokokLama($pinjaman);
+            }
 
-        // Recalculate terbayar_pokok_lama from remaining angsurans if top-up
-        if ($pinjaman->isTopup()) {
-            $this->recalculatePokokLama($pinjaman);
-        }
-
-        // Check if pinjaman needs to be reverted to berjalan
-        if ($pinjaman->status == 'lunas') {
-            // Jangan ubah status pinjaman lama menjadi 'berjalan' jika sudah di-topup
-            if (!$pinjaman->topupPinjaman()->exists()) {
-                $terbayarPokok = $pinjaman->angsurans()->sum('pokok_angsuran');
-                if ($pinjaman->jumlah_pinjam - $terbayarPokok > 0) {
-                    $pinjaman->update(['status' => 'berjalan']);
+            // Check if pinjaman needs to be reverted to berjalan
+            if ($pinjaman->status == 'lunas') {
+                // Jangan ubah status pinjaman lama menjadi 'berjalan' jika sudah di-topup
+                if (!$pinjaman->topupPinjaman()->exists()) {
+                    $terbayarPokok = $pinjaman->angsurans()->sum('pokok_angsuran');
+                    if ($pinjaman->jumlah_pinjam - $terbayarPokok > 0) {
+                        $pinjaman->update(['status' => 'berjalan']);
+                    }
                 }
             }
-        }
+        });
 
         return back()->with('success', 'Data Angsuran berhasil dihapus.');
     }

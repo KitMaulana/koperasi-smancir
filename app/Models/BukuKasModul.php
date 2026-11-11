@@ -22,8 +22,8 @@ class BukuKasModul extends Model
     protected $fillable = [
         'tanggal',
         'keterangan',
-        'kredit', // Pemasukan
-        'debit',  // Pengeluaran
+        'kredit', // Pengeluaran
+        'debit',  // Pemasukan
         'tahun_anggaran',
     ];
 

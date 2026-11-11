@@ -4,36 +4,39 @@
 @section('content')
 
 {{-- Info Anggota --}}
+@php
+    $fmtRp = fn ($val) => ($val < 0 ? '-Rp ' : 'Rp ') . number_format(abs($val), 0, ',', '.');
+@endphp
 <table style="width: 100%; border: none; margin-bottom: 12px; font-size: 11px;">
     <tr>
         <td style="border: none; width: 120px; font-weight: bold; color: #555; padding: 2px 0;">Nama Anggota</td>
-        <td style="border: none; padding: 2px 0;">: <strong>{{ $selectedGuru->nama_anggota }}</strong></td>
+        <td style="border: none; padding: 2px 0;">: <strong>{{ $selectedGuru->nama_anggota }}</strong>@if($selectedGuru->status !== 'aktif') <span style="color: #b45309; font-weight: bold;">[Nonaktif]</span>@endif</td>
         <td style="border: none; width: 120px; font-weight: bold; color: #555; padding: 2px 0;">Simp. Pokok</td>
-        <td style="border: none; padding: 2px 0;">: Rp {{ number_format(abs($saldoPokok), 0, ',', '.') }}</td>
+        <td style="border: none; padding: 2px 0; {{ $saldoPokok < 0 ? 'color: #dc3545; font-weight: bold;' : '' }}">: {{ $fmtRp($saldoPokok) }}</td>
     </tr>
     <tr>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Kode Anggota</td>
         <td style="border: none; padding: 2px 0;">: {{ $selectedGuru->kode_anggota }}</td>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Simp. Wajib</td>
-        <td style="border: none; padding: 2px 0;">: Rp {{ number_format(abs($saldoWajib), 0, ',', '.') }}</td>
+        <td style="border: none; padding: 2px 0; {{ $saldoWajib < 0 ? 'color: #dc3545; font-weight: bold;' : '' }}">: {{ $fmtRp($saldoWajib) }}</td>
     </tr>
     <tr>
-        <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Jenis Anggota</td>
-        <td style="border: none; padding: 2px 0;">: {{ ucfirst($selectedGuru->jenis_anggota) }}</td>
+        <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Jenis / Status</td>
+        <td style="border: none; padding: 2px 0;">: {{ ucfirst($selectedGuru->jenis_anggota) }} ({{ ucfirst($selectedGuru->status) }})</td>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Simp. Sukarela</td>
-        <td style="border: none; padding: 2px 0;">: Rp {{ number_format(abs($saldoSukarela), 0, ',', '.') }}</td>
+        <td style="border: none; padding: 2px 0; {{ $saldoSukarela < 0 ? 'color: #dc3545; font-weight: bold;' : '' }}">: {{ $fmtRp($saldoSukarela) }}</td>
     </tr>
     <tr>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;"></td>
         <td style="border: none; padding: 2px 0;"></td>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Jasa Pinjaman</td>
-        <td style="border: none; padding: 2px 0;">: Rp {{ number_format(abs($saldoJasa), 0, ',', '.') }}</td>
+        <td style="border: none; padding: 2px 0; {{ $saldoJasa < 0 ? 'color: #dc3545; font-weight: bold;' : '' }}">: {{ $fmtRp($saldoJasa) }}</td>
     </tr>
     <tr>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;"></td>
         <td style="border: none; padding: 2px 0;"></td>
         <td style="border: none; font-weight: bold; color: #555; padding: 2px 0;">Sisa Pinjaman</td>
-        <td style="border: none; padding: 2px 0;">: Rp {{ number_format(abs($saldoAngsuran), 0, ',', '.') }}</td>
+        <td style="border: none; padding: 2px 0; {{ $saldoAngsuran < 0 ? 'color: #dc3545; font-weight: bold;' : '' }}">: {{ $fmtRp($saldoAngsuran) }}</td>
     </tr>
 </table>
 
