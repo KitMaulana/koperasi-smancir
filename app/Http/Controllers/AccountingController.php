@@ -462,10 +462,90 @@ class AccountingController extends Controller
         ));
     }
 
-    public function closingIndex()
+    public function closingIndex(Request $request)
     {
         $periods = \App\Models\AccountingPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
-        return view('accounting.closing', compact('periods'));
+
+        // Pratinjau Jurnal Penutup sebelum Tutup Buku Tahunan diproses.
+        $preview = null;
+        if ($request->filled('preview_year')) {
+            $previewYear = (int) $request->preview_year;
+            $preview = $this->buildAnnualClosingLines($previewYear);
+            $preview['year'] = $previewYear;
+            $preview['already_closed'] = \App\Models\AccountingPeriod::where('year', $previewYear)->where('month', 0)->where('is_closed', true)->exists();
+        }
+
+        return view('accounting.closing', compact('periods', 'preview'));
+    }
+
+    /**
+     * Akun penampung SHU/defisit Jurnal Penutup: 3.1.6 SHU Tahun Lalu (Belum Dibagi), cadangan 3.1.3 Modal Awal Tahun.
+     * TIDAK PERNAH 3.1.2 (Simpanan Wajib Guru) atau "akun Ekuitas pertama" — SHU bukan simpanan anggota.
+     */
+    private function closingEquityAccount(): ?AccountingAccount
+    {
+        return AccountingAccount::where('code', '3.1.6')->first()
+            ?: AccountingAccount::where('code', '3.1.3')->first();
+    }
+
+    /**
+     * Susun baris Jurnal Penutup tahun $year: renolkan Pendapatan & Beban, selisihnya (SHU) ke akun penampung.
+     * Jurnal penutup lama (source_model = Closing) diabaikan agar tidak menghitung ganda.
+     *
+     * @return array{lines: list<array{account: AccountingAccount, debit: float, credit: float}>, totalPendapatan: float, totalBeban: float, shu: float, equity: ?AccountingAccount, totalDebit: float, totalCredit: float}
+     */
+    private function buildAnnualClosingLines(int $year): array
+    {
+        $sumAnnualTotals = function (int $accountId) use ($year): array {
+            $row = AccountingJournalDetail::where('accounting_account_id', $accountId)
+                ->whereHas('journal', function ($q) use ($year) {
+                    $q->whereYear('transaction_date', $year);
+                    $this->excludeClosingJournals($q);
+                })
+                ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+                ->first();
+
+            return [(float) ($row->total_debit ?? 0), (float) ($row->total_credit ?? 0)];
+        };
+
+        $lines = [];
+        $totalPendapatan = 0.0;
+        foreach (AccountingAccount::where('type', 'Pendapatan')->orderBy('code')->get() as $acc) {
+            [$sumD, $sumC] = $sumAnnualTotals($acc->id);
+            $balance = $sumC - $sumD;
+            $totalPendapatan += $balance;
+            if ($balance != 0) {
+                // Saldo kredit ditutup di Debit; saldo terbalik (debit) ditutup di Kredit — selalu positif.
+                $lines[] = ['account' => $acc, 'debit' => $balance > 0 ? $balance : 0.0, 'credit' => $balance < 0 ? abs($balance) : 0.0];
+            }
+        }
+
+        $totalBeban = 0.0;
+        foreach (AccountingAccount::where('type', 'Beban')->orderBy('code')->get() as $acc) {
+            [$sumD, $sumC] = $sumAnnualTotals($acc->id);
+            $balance = $sumD - $sumC;
+            $totalBeban += $balance;
+            if ($balance != 0) {
+                $lines[] = ['account' => $acc, 'debit' => $balance < 0 ? abs($balance) : 0.0, 'credit' => $balance > 0 ? $balance : 0.0];
+            }
+        }
+
+        $shu = $totalPendapatan - $totalBeban;
+        $equity = $this->closingEquityAccount();
+        if ($equity && $shu != 0) {
+            // Laba di Kredit, rugi (defisit) di Debit.
+            $lines[] = ['account' => $equity, 'debit' => $shu < 0 ? abs($shu) : 0.0, 'credit' => $shu > 0 ? $shu : 0.0];
+        }
+
+        return [
+            'lines' => $lines,
+            'totalPendapatan' => $totalPendapatan,
+            'totalBeban' => $totalBeban,
+            'shu' => $shu,
+            'equity' => $equity,
+            'totalDebit' => (float) array_sum(array_column($lines, 'debit')),
+            'totalCredit' => (float) array_sum(array_column($lines, 'credit')),
+        ];
     }
 
     public function closePeriod(Request $request)
@@ -475,94 +555,54 @@ class AccountingController extends Controller
             'month' => 'required|integer' // 0 for yearly
         ]);
 
-        $year = $request->year;
-        $month = $request->month;
+        $year = (int) $request->year;
+        $month = (int) $request->month;
 
         if ($month == 0) {
-            // Annual Closing Logic
-            // 1. Calculate Pendapatan, Beban, and SHU for the year
-            $pendapatanAccounts = AccountingAccount::where('type', 'Pendapatan')->get();
-            $bebanAccounts = AccountingAccount::where('type', 'Beban')->get();
+            // Cegah Jurnal Penutup ganda untuk tahun yang sama.
+            if (\App\Models\AccountingPeriod::where('year', $year)->where('month', 0)->where('is_closed', true)->exists()) {
+                return back()->with('error', "Gagal: Tahun {$year} sudah ditutup. Buka kembali periodenya dulu bila ingin mengulang Tutup Buku.");
+            }
 
-            $sumAnnualTotals = function (int $accountId) use ($year): array {
-                $row = AccountingJournalDetail::where('accounting_account_id', $accountId)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year);
-                        $this->excludeClosingJournals($q);
-                    })
-                    ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
-                    ->first();
+            $closing = $this->buildAnnualClosingLines($year);
+            if ($closing['shu'] != 0 && ! $closing['equity']) {
+                return back()->with('error', 'Gagal: akun 3.1.6 SHU Tahun Lalu (Belum Dibagi) maupun 3.1.3 Modal Awal Tahun tidak ditemukan. Jalankan migrasi terbaru.');
+            }
 
-                return [(float) ($row->total_debit ?? 0), (float) ($row->total_credit ?? 0)];
-            };
-
-            $pendapatanClosing = [];
-            $totalPendapatan = 0;
-            foreach ($pendapatanAccounts as $acc) {
-                [$sumD, $sumC] = $sumAnnualTotals($acc->id);
-                $balance = $sumC - $sumD;
-                $totalPendapatan += $balance;
-                if ($balance != 0) {
-                    $pendapatanClosing[] = ['account_id' => $acc->id, 'balance' => $balance];
+            \DB::transaction(function () use ($year, $month, $closing) {
+                // Create Closing Journal Entry (JU-CLO)
+                $lastJournal = AccountingJournal::where('reference_code', 'like', 'JU-CLO%')->orderBy('id', 'desc')->first();
+                if (!$lastJournal) {
+                    $ref = 'JU-CLO-0001';
+                } else {
+                    $lastNumber = intval(substr($lastJournal->reference_code, 7));
+                    $ref = 'JU-CLO-' . str_pad($lastNumber + 1, 4, '0', STR_PAD_LEFT);
                 }
-            }
 
-            $bebanClosing = [];
-            $totalBeban = 0;
-            foreach ($bebanAccounts as $acc) {
-                [$sumD, $sumC] = $sumAnnualTotals($acc->id);
-                $balance = $sumD - $sumC;
-                $totalBeban += $balance;
-                if ($balance != 0) {
-                    $bebanClosing[] = ['account_id' => $acc->id, 'balance' => $balance];
+                $journal = AccountingJournal::create([
+                    'transaction_date' => $year . '-12-31',
+                    'reference_code' => $ref,
+                    'description' => 'Jurnal Penutup Tahun ' . $year,
+                    'source_model' => 'Closing',
+                ]);
+
+                foreach ($closing['lines'] as $line) {
+                    $journal->details()->create([
+                        'accounting_account_id' => $line['account']->id,
+                        'debit' => $line['debit'],
+                        'credit' => $line['credit'],
+                    ]);
                 }
-            }
 
-            $shu = $totalPendapatan - $totalBeban;
+                \App\Models\AccountingPeriod::updateOrCreate(
+                    ['year' => $year, 'month' => $month],
+                    ['is_closed' => true, 'closed_at' => now()]
+                );
+            });
 
-            // 2. Create Closing Journal Entry (JU-CLO)
-            $lastJournal = AccountingJournal::where('reference_code', 'like', 'JU-CLO%')->orderBy('id', 'desc')->first();
-            if (!$lastJournal) {
-                $ref = 'JU-CLO-0001';
-            } else {
-                $lastNumber = intval(substr($lastJournal->reference_code, 7));
-                $ref = 'JU-CLO-' . str_pad($lastNumber + 1, 4, '0', STR_PAD_LEFT);
-            }
+            $target = $closing['equity'] ? ($closing['equity']->code . ' ' . $closing['equity']->name) : '-';
 
-            $journal = AccountingJournal::create([
-                'transaction_date' => $year . '-12-31',
-                'reference_code' => $ref,
-                'description' => 'Jurnal Penutup Tahun ' . $year,
-                'source_model' => 'Closing',
-            ]);
-
-            // Merenolkan Pendapatan: saldo kredit ditutup di Debit; saldo debit ditutup di Kredit
-            foreach ($pendapatanClosing as $item) {
-                $journal->details()->create([
-                    'accounting_account_id' => $item['account_id'],
-                    'debit' => $item['balance'] > 0 ? $item['balance'] : 0,
-                    'credit' => $item['balance'] < 0 ? abs($item['balance']) : 0,
-                ]);
-            }
-
-            // Merenolkan Beban: saldo debit ditutup di Kredit; saldo kredit ditutup di Debit
-            foreach ($bebanClosing as $item) {
-                $journal->details()->create([
-                    'accounting_account_id' => $item['account_id'],
-                    'debit' => $item['balance'] < 0 ? abs($item['balance']) : 0,
-                    'credit' => $item['balance'] > 0 ? $item['balance'] : 0,
-                ]);
-            }
-
-            // Selisih (SHU) ke Ekuitas: laba di Kredit, rugi di Debit
-            $equityAcc = AccountingAccount::where('code', '3.1.2')->first() ?: AccountingAccount::where('type', 'Ekuitas')->first();
-            if ($equityAcc && $shu != 0) {
-                $journal->details()->create([
-                    'accounting_account_id' => $equityAcc->id,
-                    'debit' => $shu < 0 ? abs($shu) : 0,
-                    'credit' => $shu > 0 ? $shu : 0,
-                ]);
-            }
+            return redirect()->route('accounting.closing')->with('success', "Tutup Buku Tahun {$year} berhasil. SHU " . ($closing['shu'] < 0 ? '(defisit) ' : '') . 'Rp ' . number_format(abs($closing['shu']), 0, ',', '.') . " dipindahkan ke {$target}.");
         }
 
         \App\Models\AccountingPeriod::updateOrCreate(
@@ -685,7 +725,10 @@ class AccountingController extends Controller
 
         $cumulativeQuery = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
             ->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
-        $this->excludeClosingJournals($cumulativeQuery, 'accounting_journals');
+        // Sama seperti Neraca (getBalances): jurnal penutup tahun-tahun SEBELUMNYA ikut dihitung sehingga Pendapatan/Beban
+        // tahun lalu yang sudah ditutup bernilai nol dan SHU-nya pindah ke 3.1.6; hanya jurnal penutup tahun ini yang
+        // dikecualikan (SHU tahun berjalan dihitung dari kolom Laba/Rugi).
+        $this->excludeYearClosingJournals($cumulativeQuery, $selectedYear, 'accounting_journals');
         $cumulativeByAccount = $cumulativeQuery
             ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
             ->groupBy('accounting_journal_details.accounting_account_id')
@@ -981,6 +1024,65 @@ class AccountingController extends Controller
         return $balances;
     }
 
+    /**
+     * Selisih Neraca tahun $year: Total Aset − (Kewajiban + Ekuitas + SHU berjalan). 0 = seimbang.
+     * Memakai perhitungan yang sama persis dengan halaman Neraca.
+     */
+    private function balanceSheetGap(int $year, ?int $month = null): float
+    {
+        $sum = fn (string $type) => collect($this->getBalances(AccountingAccount::where('type', $type)->get(), $year, false, $month))->sum('saldo');
+        $shu = collect($this->getShuBalances(AccountingAccount::where('type', 'Pendapatan')->get(), $year, $month))->sum('saldo')
+            - collect($this->getShuBalances(AccountingAccount::where('type', 'Beban')->get(), $year, $month))->sum('saldo');
+
+        return round(($sum('Aset Lancar') + $sum('Aset Tetap')) - ($sum('Kewajiban') + $sum('Ekuitas') + $shu), 2);
+    }
+
+    /**
+     * SHU (Pendapatan − Beban) tahun-tahun sebelum $year yang belum punya Jurnal Penutup.
+     * Inilah penyebab umum Neraca tidak seimbang: Neraca hanya memuat SHU tahun berjalan, sedangkan
+     * dampak kas/piutang dari pendapatan & beban tahun lalu tetap terbawa di akun Aset.
+     *
+     * @return list<array{year: int, shu: float}>
+     */
+    private function unclosedPriorShu(int $year): array
+    {
+        $years = AccountingJournal::whereDate('transaction_date', '<', $year . '-01-01')
+            ->pluck('transaction_date')
+            ->map(fn ($d) => (int) date('Y', strtotime($d)))
+            ->unique()->sort()->values();
+        $closedYears = AccountingJournal::where('source_model', 'Closing')
+            ->whereDate('transaction_date', '<', $year . '-01-01')
+            ->pluck('transaction_date')
+            ->map(fn ($d) => (int) date('Y', strtotime($d)))
+            ->unique()->all();
+        $pendapatanIds = AccountingAccount::where('type', 'Pendapatan')->pluck('id');
+        $bebanIds = AccountingAccount::where('type', 'Beban')->pluck('id');
+
+        $out = [];
+        foreach ($years as $y) {
+            if (in_array($y, $closedYears, true)) {
+                continue;
+            }
+            $sum = function ($ids) use ($y) {
+                $q = AccountingJournalDetail::whereIn('accounting_account_id', $ids)
+                    ->whereHas('journal', function ($j) use ($y) {
+                        $j->whereYear('transaction_date', $y);
+                        $this->excludeClosingJournals($j);
+                    });
+
+                return [(float) (clone $q)->sum('debit'), (float) (clone $q)->sum('credit')];
+            };
+            [$pd, $pc] = $sum($pendapatanIds);
+            [$bd, $bc] = $sum($bebanIds);
+            $shu = round(($pc - $pd) - ($bd - $bc), 2);
+            if ($shu != 0) {
+                $out[] = ['year' => $y, 'shu' => $shu];
+            }
+        }
+
+        return $out;
+    }
+
     public function saldoAwalIndex(Request $request)
     {
         list($availableYears, $selectedYear) = $this->getYearFilter($request);
@@ -1018,17 +1120,38 @@ class AccountingController extends Controller
             $suggestedBalances[$acc->id] = $saldo;
         }
 
-        return view('accounting.saldo-awal', compact('accounts', 'openingBalances', 'suggestedBalances', 'availableYears', 'selectedYear'));
+        // Status Saldo Awal yang tersimpan (untuk peringatan di halaman).
+        $openingStatus = null;
+        if ($openingJournal) {
+            $details = $openingJournal->details;
+            $filled = $details->filter(fn ($d) => (float) $d->debit != 0 || (float) $d->credit != 0)->count();
+            $fullOverride = $details->count() >= $accounts->count()
+                || $details->contains(fn ($d) => (float) $d->debit == 0 && (float) $d->credit == 0);
+            $openingStatus = [
+                'total_debit' => (float) $details->sum('debit'),
+                'total_credit' => (float) $details->sum('credit'),
+                'filled' => $filled,
+                'accounts' => $accounts->count(),
+                'full_override' => $fullOverride,
+                'partial' => ! $fullOverride && $filled < $accounts->count(),
+                'neraca_gap' => $this->balanceSheetGap((int) $selectedYear),
+            ];
+        }
+
+        return view('accounting.saldo-awal', compact('accounts', 'openingBalances', 'suggestedBalances', 'availableYears', 'selectedYear', 'openingStatus'));
     }
 
     public function saldoAwalStore(Request $request)
     {
         $request->validate([
             'year' => 'required|integer',
-            'balances' => 'required|array'
+            'balances' => 'required|array',
+            'full_override' => 'nullable|boolean',
         ]);
 
         $year = $request->year;
+        // Override penuh: akun yang tidak diisi dianggap saldo awal 0 (riwayat sebelum tahun ini diabaikan untuk SEMUA akun).
+        $fullOverride = $request->boolean('full_override');
 
         // Date for opening balance is always Jan 1st of that year
         $date = $year . '-01-01';
@@ -1037,25 +1160,43 @@ class AccountingController extends Controller
             return back()->with('error', 'Gagal: Periode akuntansi tersebut sudah ditutup.');
         }
 
+        $accountIds = AccountingAccount::pluck('id')->map(fn ($id) => (int) $id)->all();
+        $known = array_flip($accountIds);
+
         $totalDebit = 0;
         $totalCredit = 0;
         $validData = [];
+        $seen = [];
 
         foreach ($request->balances as $accountId => $data) {
+            $accountId = (int) $accountId;
+            if (! isset($known[$accountId])) {
+                continue; // akun tidak dikenal — abaikan
+            }
             $debit = floatval(preg_replace('/[^0-9]/', '', $data['debit'] ?? '0'));
             $credit = floatval(preg_replace('/[^0-9]/', '', $data['credit'] ?? '0'));
 
-            if ($debit == 0 && $credit == 0)
+            if ($debit == 0 && $credit == 0 && ! $fullOverride)
                 continue;
 
             $totalDebit += $debit;
             $totalCredit += $credit;
+            $seen[$accountId] = true;
 
             $validData[] = [
                 'accounting_account_id' => $accountId,
                 'debit' => $debit,
                 'credit' => $credit
             ];
+        }
+
+        if ($fullOverride) {
+            // Akun yang tidak ikut terkirim di form juga di-nol-kan, termasuk Pendapatan & Beban.
+            foreach ($accountIds as $id) {
+                if (! isset($seen[$id])) {
+                    $validData[] = ['accounting_account_id' => $id, 'debit' => 0, 'credit' => 0];
+                }
+            }
         }
 
         if ($totalDebit !== $totalCredit) {
@@ -1088,7 +1229,16 @@ class AccountingController extends Controller
             }
         });
 
-        return back()->with('success', 'Saldo Awal berhasil diperbarui.');
+        $msg = 'Saldo Awal berhasil diperbarui.';
+        if ($fullOverride) {
+            $msg .= ' Override penuh aktif: akun yang tidak diisi dianggap saldo awal 0.';
+        }
+        $gap = $this->balanceSheetGap((int) $year);
+        if ($gap != 0) {
+            return back()->with('success', $msg)->with('warning', 'Perhatian: dengan Saldo Awal ini, Neraca ' . $year . ' masih selisih Rp ' . number_format(abs($gap), 0, ',', '.') . ($fullOverride ? '.' : '. Pertimbangkan opsi "Override penuh" bila Saldo Awal diisi hanya untuk sebagian akun.'));
+        }
+
+        return back()->with('success', $msg);
     }
 
     /**
@@ -2137,8 +2287,10 @@ class AccountingController extends Controller
         $selectedMonth = $this->getMonthFilter($request);
 
         $compiled = $this->compileFinancialData($selectedYear, $selectedMonth);
+        // Penjelasan selisih Neraca: SHU tahun-tahun sebelumnya yang belum ditutup.
+        $unclosedShu = $this->unclosedPriorShu((int) $selectedYear);
 
-        return view('accounting.laporan-keseluruhan', compact('compiled', 'availableYears', 'selectedYear', 'selectedMonth'));
+        return view('accounting.laporan-keseluruhan', compact('compiled', 'availableYears', 'selectedYear', 'selectedMonth', 'unclosedShu'));
     }
 
     public function laporanKeseluruhanExport(Request $request)
