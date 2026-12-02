@@ -165,7 +165,16 @@
                 <div class="alert alert-danger d-flex align-items-center mt-3">
                     <i class="fa-solid fa-triangle-exclamation fs-4 me-3"></i>
                     <div>
-                        <strong>Peringatan Neraca Tidak Seimbang!</strong> Selisih Rp {{ number_format(abs($compiled['neraca']['totalAset'] - ($compiled['neraca']['totalKewajiban'] + $compiled['neraca']['totalEkuitas'])), 0, ',', '.') }}. Pastikan saldo awal dan jurnal umum terinput seimbang.
+                        <strong>Peringatan Neraca Tidak Seimbang!</strong> Selisih Rp {{ number_format(abs($compiled['neraca']['totalAset'] - ($compiled['neraca']['totalKewajiban'] + $compiled['neraca']['totalEkuitas'])), 0, ',', '.') }}.
+                        @if(!empty($unclosedShu))
+                            Terdapat SHU tahun sebelumnya yang belum ditutup:
+                            @foreach($unclosedShu as $u)
+                                <strong>Rp {{ $u['shu'] < 0 ? '−' : '' }}{{ number_format(abs($u['shu']), 0, ',', '.') }} (tahun {{ $u['year'] }})</strong>{{ $loop->last ? '' : ',' }}
+                            @endforeach
+                            — jalankan <a href="{{ route('accounting.closing') }}">Tutup Buku Tahunan</a> untuk tahun tersebut, atau isi Saldo Awal {{ $selectedYear }} dengan opsi Override penuh.
+                        @else
+                            Pastikan saldo awal dan jurnal umum terinput seimbang.
+                        @endif
                     </div>
                 </div>
                 @endif
