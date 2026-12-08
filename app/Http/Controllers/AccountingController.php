@@ -432,22 +432,139 @@ class AccountingController extends Controller
     {
         list($availableYears, $selectedYear) = $this->getYearFilter($request);
         $selectedMonth = $this->getMonthFilter($request);
+        [$mode, $asOf, $rangeStart] = $this->resolveNeracaPeriod($request);
+        if ($asOf) {
+            $selectedYear = (int) $asOf->year;
+            $selectedMonth = null;
+        }
 
-        $kewajibanAccounts = AccountingAccount::where('type', 'Kewajiban')->orderBy('code')->get();
-        $ekuitasAccounts = AccountingAccount::where('type', 'Ekuitas')->orderBy('code')->get();
+        $positionDate = $this->positionDate($selectedYear, $selectedMonth, $asOf);
+        $position = $this->neracaPosition($positionDate);
+        extract($position);
 
-        $totalPendapatan = collect($this->getShuBalances(AccountingAccount::where('type', 'Pendapatan')->get(), $selectedYear, $selectedMonth))->sum('saldo');
-        $totalBeban = collect($this->getShuBalances(AccountingAccount::where('type', 'Beban')->get(), $selectedYear, $selectedMonth))->sum('saldo');
+        // Mode rentang: posisi awal periode (sesaat sebelum tanggal mulai) dibandingkan posisi akhir periode.
+        $rangeRows = null;
+        $awal = null;
+        if ($mode === 'rentang' && $rangeStart) {
+            $awal = $this->neracaPosition($rangeStart, true);
+            $rangeRows = [];
+            foreach (['asetLancarBalances', 'asetTetapBalances', 'kewajibanBalances', 'ekuitasBalances'] as $key) {
+                $rangeRows[$key] = $this->buildKomparatifRows($position[$key], $awal[$key]);
+            }
+        }
+
+        $periodLabel = $this->neracaPeriodLabel($mode, $positionDate, $rangeStart, $selectedMonth);
+
+        return view('accounting.neraca', array_merge($position, compact(
+            'availableYears', 'selectedYear', 'selectedMonth',
+            'mode', 'asOf', 'rangeStart', 'positionDate', 'rangeRows', 'awal', 'periodLabel'
+        )));
+    }
+
+    /**
+     * Mode periode Neraca: 'bulanan' (tahun/bulan), 'tanggal' (per tanggal kustom), 'rentang' (posisi awal vs akhir).
+     *
+     * @return array{0: string, 1: \Carbon\Carbon|null, 2: \Carbon\Carbon|null}
+     */
+    private function resolveNeracaPeriod(Request $request): array
+    {
+        $parse = function (?string $v): ?\Carbon\Carbon {
+            if (!$v) {
+                return null;
+            }
+            try {
+                return \Carbon\Carbon::parse($v)->startOfDay();
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $mode = $request->input('mode', 'bulanan');
+        if ($mode === 'rentang') {
+            $start = $parse($request->input('start_date'));
+            $end = $parse($request->input('end_date'));
+            if ($start && $end) {
+                if ($start->gt($end)) {
+                    [$start, $end] = [$end, $start];
+                }
+
+                return ['rentang', $end, $start];
+            }
+        }
+        if ($mode === 'tanggal' && ($date = $parse($request->input('per_tanggal')))) {
+            return ['tanggal', $date, null];
+        }
+
+        return ['bulanan', null, null];
+    }
+
+    private function neracaPeriodLabel(string $mode, \Carbon\Carbon $positionDate, ?\Carbon\Carbon $rangeStart, ?int $selectedMonth): string
+    {
+        $fmt = fn (\Carbon\Carbon $d) => $d->copy()->locale('id')->translatedFormat('j F Y');
+        if ($mode === 'rentang' && $rangeStart) {
+            return 'Periode ' . $fmt($rangeStart) . ' s/d ' . $fmt($positionDate);
+        }
+        if ($mode === 'bulanan' && $selectedMonth) {
+            return 'Per ' . $positionDate->copy()->locale('id')->translatedFormat('F Y');
+        }
+
+        return 'Per ' . $fmt($positionDate);
+    }
+
+    /**
+     * Posisi Neraca pada satu tanggal: saldo per akun (roll-forward dari Saldo Awal terakhir) + SHU berjalan
+     * (Pendapatan − Beban 1 Januari tahun itu s/d tanggal posisi).
+     * $before = true: posisi sesaat SEBELUM $date (posisi awal periode; 1 Januari = tepat Saldo Awal tahun itu).
+     */
+    private function neracaPosition(\Carbon\Carbon $date, bool $before = false): array
+    {
+        $service = app(\App\Services\LedgerBalanceService::class);
+        $accounts = AccountingAccount::whereIn('type', ['Aset Lancar', 'Aset Tetap', 'Kewajiban', 'Ekuitas', 'Pendapatan', 'Beban'])
+            ->orderBy('code')
+            ->get();
+        $neracaAccounts = $accounts->whereNotIn('type', ['Pendapatan', 'Beban']);
+        $sums = $before
+            ? $service->sumsBefore($date, $neracaAccounts->pluck('id')->all())
+            : $service->sumsAsOf($date, $neracaAccounts->pluck('id')->all());
+
+        $group = function (string $type) use ($neracaAccounts, $sums) {
+            $rows = [];
+            foreach ($neracaAccounts->where('type', $type) as $acc) {
+                $saldo = $this->calculateStatementBalance($acc, (float) ($sums[$acc->id]['d'] ?? 0), (float) ($sums[$acc->id]['c'] ?? 0));
+                if ($saldo != 0) {
+                    $rows[] = ['code' => $acc->code, 'name' => $acc->name, 'saldo' => $saldo];
+                }
+            }
+
+            return $rows;
+        };
+
+        $plIds = $accounts->whereIn('type', ['Pendapatan', 'Beban'])->pluck('id')->all();
+        $plSums = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
+            ->whereIn('accounting_journal_details.accounting_account_id', $plIds ?: [0])
+            ->where('accounting_journals.is_opening', false)
+            ->whereYear('accounting_journals.transaction_date', $date->year)
+            ->whereDate('accounting_journals.transaction_date', $before ? '<' : '<=', $date->toDateString())
+            ->where(function ($q) {
+                $q->whereNull('accounting_journals.source_model')->orWhere('accounting_journals.source_model', '!=', 'Closing');
+            })
+            ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
+            ->groupBy('accounting_journal_details.accounting_account_id')
+            ->get()
+            ->keyBy('acc_id');
+        $totalPendapatan = 0.0;
+        $totalBeban = 0.0;
+        foreach ($accounts->whereIn('type', ['Pendapatan', 'Beban']) as $acc) {
+            $s = $plSums->get($acc->id);
+            $saldo = $this->calculateStatementBalance($acc, (float) ($s->sum_d ?? 0), (float) ($s->sum_c ?? 0));
+            $acc->type === 'Pendapatan' ? $totalPendapatan += $saldo : $totalBeban += $saldo;
+        }
         $shu = $totalPendapatan - $totalBeban;
 
-        // Group aset
-        $asetLancarAccounts = AccountingAccount::where('type', 'Aset Lancar')->orderBy('code')->get();
-        $asetTetapAccounts = AccountingAccount::where('type', 'Aset Tetap')->orderBy('code')->get();
-
-        $asetLancarBalances = $this->getBalances($asetLancarAccounts, $selectedYear, false, $selectedMonth);
-        $asetTetapBalances = $this->getBalances($asetTetapAccounts, $selectedYear, false, $selectedMonth);
-        $kewajibanBalances = $this->getBalances($kewajibanAccounts, $selectedYear, false, $selectedMonth);
-        $ekuitasBalances = $this->getBalances($ekuitasAccounts, $selectedYear, false, $selectedMonth);
+        $asetLancarBalances = $group('Aset Lancar');
+        $asetTetapBalances = $group('Aset Tetap');
+        $kewajibanBalances = $group('Kewajiban');
+        $ekuitasBalances = $group('Ekuitas');
 
         $totalAsetLancar = collect($asetLancarBalances)->sum('saldo');
         $totalAsetTetap = collect($asetTetapBalances)->sum('saldo');
@@ -455,11 +572,10 @@ class AccountingController extends Controller
         $totalKewajiban = collect($kewajibanBalances)->sum('saldo');
         $totalEkuitas = collect($ekuitasBalances)->sum('saldo') + $shu;
 
-        return view('accounting.neraca', compact(
+        return compact(
             'asetLancarBalances', 'asetTetapBalances', 'kewajibanBalances', 'ekuitasBalances',
-            'totalAsetLancar', 'totalAsetTetap', 'totalAset', 'totalKewajiban', 'totalEkuitas',
-            'shu', 'availableYears', 'selectedYear', 'selectedMonth'
-        ));
+            'totalAsetLancar', 'totalAsetTetap', 'totalAset', 'totalKewajiban', 'totalEkuitas', 'shu'
+        );
     }
 
     public function closingIndex(Request $request)
@@ -699,41 +815,10 @@ class AccountingController extends Controller
             ? \Carbon\Carbon::create($selectedYear, $selectedMonth)->endOfMonth()->toDateString()
             : ($selectedYear . '-12-31');
 
-        $openingByAccount = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
-            ->whereYear('accounting_journals.transaction_date', $selectedYear)
-            ->where('accounting_journals.is_opening', true)
-            ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
-            ->groupBy('accounting_journal_details.accounting_account_id')
-            ->get()
-            ->keyBy('acc_id');
-
-        $yearMovementsByAccount = collect();
-        if ($openingByAccount->isNotEmpty()) {
-            $yearMovementsQuery = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
-                ->whereYear('accounting_journals.transaction_date', $selectedYear)
-                ->where('accounting_journals.is_opening', false);
-            $this->excludeClosingJournals($yearMovementsQuery, 'accounting_journals');
-            if ($selectedMonth) {
-                $yearMovementsQuery->whereMonth('accounting_journals.transaction_date', '<=', $selectedMonth);
-            }
-            $yearMovementsByAccount = $yearMovementsQuery
-                ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
-                ->groupBy('accounting_journal_details.accounting_account_id')
-                ->get()
-                ->keyBy('acc_id');
-        }
-
-        $cumulativeQuery = AccountingJournalDetail::join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
-            ->whereDate('accounting_journals.transaction_date', '<=', $maxDate);
-        // Sama seperti Neraca (getBalances): jurnal penutup tahun-tahun SEBELUMNYA ikut dihitung sehingga Pendapatan/Beban
-        // tahun lalu yang sudah ditutup bernilai nol dan SHU-nya pindah ke 3.1.6; hanya jurnal penutup tahun ini yang
-        // dikecualikan (SHU tahun berjalan dihitung dari kolom Laba/Rugi).
-        $this->excludeYearClosingJournals($cumulativeQuery, $selectedYear, 'accounting_journals');
-        $cumulativeByAccount = $cumulativeQuery
-            ->selectRaw('accounting_journal_details.accounting_account_id as acc_id, SUM(debit) as sum_d, SUM(credit) as sum_c')
-            ->groupBy('accounting_journal_details.accounting_account_id')
-            ->get()
-            ->keyBy('acc_id');
+        // Sama persis dengan Neraca (getBalances): Saldo Awal terakhir (jangkar) + mutasi sejak jangkar s/d tanggal posisi.
+        // Jurnal penutup tahun-tahun SEBELUMNYA ikut dihitung (Pendapatan/Beban tahun lalu yang sudah ditutup bernilai nol
+        // dan SHU-nya pindah ke 3.1.6); hanya jurnal penutup tahun ini yang dikecualikan.
+        $positionSums = app(\App\Services\LedgerBalanceService::class)->sumsAsOf(\Carbon\Carbon::parse($maxDate));
 
         $accounts = AccountingAccount::orderBy('code', 'asc')->get();
 
@@ -756,16 +841,12 @@ class AccountingController extends Controller
         $totalKredit = 0;
 
         foreach ($accounts as $acc) {
-            if ($openingByAccount->has($acc->id)) {
-                $opening = $openingByAccount->get($acc->id);
-                $move = $yearMovementsByAccount->get($acc->id);
-                $sumDebit = (float) $opening->sum_d + (float) ($move->sum_d ?? 0);
-                $sumKredit = (float) $opening->sum_c + (float) ($move->sum_c ?? 0);
+            $pos = $positionSums[$acc->id] ?? ['d' => 0.0, 'c' => 0.0, 'anchor' => null];
+            $sumDebit = (float) $pos['d'];
+            $sumKredit = (float) $pos['c'];
+            // Kode yang Saldo Awal-nya diisi tepat di tahun ini (dipakai rekonsiliasi anggota, semantik lama).
+            if ($pos['anchor'] === $selectedYear) {
                 $openingOverrideCodes[] = $acc->code;
-            } else {
-                $cum = $cumulativeByAccount->get($acc->id);
-                $sumDebit = (float) ($cum->sum_d ?? 0);
-                $sumKredit = (float) ($cum->sum_c ?? 0);
             }
 
             $saldoD = 0;
@@ -882,25 +963,15 @@ class AccountingController extends Controller
     private function calculateOpeningEquity($ekuitasAccounts, int $selectedYear): float
     {
         $modalAwal = 0.0;
+        // Posisi awal tahun = Saldo Awal tahun ini bila diisi; jika tidak, saldo akhir tahun lalu (roll-forward dari
+        // Saldo Awal terakhir, termasuk jurnal penutup tahun lalu), atau akumulasi riwayat bila belum pernah ada Saldo Awal.
+        $openingSums = app(\App\Services\LedgerBalanceService::class)->sumsBefore(
+            \Carbon\Carbon::create($selectedYear, 1, 1),
+            collect($ekuitasAccounts)->pluck('id')->all()
+        );
         foreach ($ekuitasAccounts as $acc) {
-            $openingSum = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($selectedYear) {
-                    $q->whereYear('transaction_date', $selectedYear)->where('is_opening', true);
-                });
-
-            if ($openingSum->exists()) {
-                $sumD = (float) $openingSum->sum('debit');
-                $sumC = (float) $openingSum->sum('credit');
-            } else {
-                $sumD = (float) AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('debit');
-                $sumC = (float) AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($selectedYear) {
-                        $q->whereDate('transaction_date', '<', $selectedYear . '-01-01');
-                    })->sum('credit');
-            }
+            $sumD = (float) ($openingSums[$acc->id]['d'] ?? 0);
+            $sumC = (float) ($openingSums[$acc->id]['c'] ?? 0);
 
             $modalAwal += $this->calculateStatementBalance($acc, $sumD, $sumC);
         }
@@ -908,28 +979,35 @@ class AccountingController extends Controller
         return $modalAwal;
     }
 
-    private function getShuBalances($accounts, $year, $month = null)
+    /**
+     * Batas tanggal mutasi dalam satu tahun: tanggal kustom ($asOf) bila ada, jika tidak s/d akhir bulan $month.
+     */
+    private function applyYearCutoff($q, $year, $month = null, ?\Carbon\Carbon $asOf = null): void
+    {
+        $q->whereYear('transaction_date', $year);
+        if ($asOf) {
+            $q->whereDate('transaction_date', '<=', $asOf->toDateString());
+        } elseif ($month) {
+            $q->whereMonth('transaction_date', '<=', $month);
+        }
+    }
+
+    private function getShuBalances($accounts, $year, $month = null, ?\Carbon\Carbon $asOf = null)
     {
         $balances = [];
         foreach ($accounts as $acc) {
             $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($year, $month) {
-                    $q->whereYear('transaction_date', $year)
-                        ->where('is_opening', false);
+                ->whereHas('journal', function ($q) use ($year, $month, $asOf) {
+                    $this->applyYearCutoff($q, $year, $month, $asOf);
+                    $q->where('is_opening', false);
                     $this->excludeClosingJournals($q);
-                    if ($month) {
-                        $q->whereMonth('transaction_date', '<=', $month);
-                    }
                 })->sum('debit');
 
             $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                ->whereHas('journal', function ($q) use ($year, $month) {
-                    $q->whereYear('transaction_date', $year)
-                        ->where('is_opening', false);
+                ->whereHas('journal', function ($q) use ($year, $month, $asOf) {
+                    $this->applyYearCutoff($q, $year, $month, $asOf);
+                    $q->where('is_opening', false);
                     $this->excludeClosingJournals($q);
-                    if ($month) {
-                        $q->whereMonth('transaction_date', '<=', $month);
-                    }
                 })->sum('credit');
 
             $saldo = $this->calculateStatementBalance($acc, (float) $sumDebit, (float) $sumKredit);
@@ -942,73 +1020,50 @@ class AccountingController extends Controller
         return $balances;
     }
 
-    private function getBalances($accounts, $year, $strictYear = false, $month = null)
+    /**
+     * Tanggal posisi laporan: tanggal kustom bila ada, jika tidak akhir bulan $month, atau 31 Desember $year.
+     */
+    private function positionDate($year, $month = null, ?\Carbon\Carbon $asOf = null): \Carbon\Carbon
     {
+        if ($asOf) {
+            return $asOf->copy();
+        }
+
+        return $month
+            ? \Carbon\Carbon::create((int) $year, (int) $month, 1)->endOfMonth()
+            : \Carbon\Carbon::create((int) $year, 12, 31);
+    }
+
+    private function getBalances($accounts, $year, $strictYear = false, $month = null, ?\Carbon\Carbon $asOf = null)
+    {
+        $positionSums = [];
+        if (!$strictYear) {
+            // Saldo posisi: Saldo Awal terakhir (jangkar) + mutasi sejak jangkar, s/d tanggal posisi (roll-forward).
+            $positionSums = app(\App\Services\LedgerBalanceService::class)->sumsAsOf(
+                $this->positionDate($year, $month, $asOf),
+                collect($accounts)->pluck('id')->all()
+            );
+        }
+
         $balances = [];
         foreach ($accounts as $acc) {
             if ($strictYear) {
                 // Movement within the year (excluding opening & closing balances)
                 $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year, $month) {
-                        $q->whereYear('transaction_date', $year)->where('is_opening', false);
+                    ->whereHas('journal', function ($q) use ($year, $month, $asOf) {
+                        $this->applyYearCutoff($q, $year, $month, $asOf);
+                        $q->where('is_opening', false);
                         $this->excludeClosingJournals($q);
-                        if ($month) {
-                            $q->whereMonth('transaction_date', '<=', $month);
-                        }
                     })->sum('debit');
                 $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year, $month) {
-                        $q->whereYear('transaction_date', $year)->where('is_opening', false);
+                    ->whereHas('journal', function ($q) use ($year, $month, $asOf) {
+                        $this->applyYearCutoff($q, $year, $month, $asOf);
+                        $q->where('is_opening', false);
                         $this->excludeClosingJournals($q);
-                        if ($month) {
-                            $q->whereMonth('transaction_date', '<=', $month);
-                        }
                     })->sum('credit');
             } else {
-                // Balance at year end (History + manual Opening for that year)
-                $openingSum = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                    ->whereHas('journal', function ($q) use ($year) {
-                        $q->whereYear('transaction_date', $year)->where('is_opening', true);
-                    });
-
-                if ($openingSum->exists()) {
-                    // Start from this year's manual opening + movements in this year
-                    $startD = $openingSum->sum('debit');
-                    $startK = $openingSum->sum('credit');
-
-                    $moveD = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                        ->whereHas('journal', function ($q) use ($year, $month) {
-                            $q->whereYear('transaction_date', $year)->where('is_opening', false);
-                            $this->excludeYearClosingJournals($q, (int) $year);
-                            if ($month) {
-                                $q->whereMonth('transaction_date', '<=', $month);
-                            }
-                        })->sum('debit');
-                    $moveK = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                        ->whereHas('journal', function ($q) use ($year, $month) {
-                            $q->whereYear('transaction_date', $year)->where('is_opening', false);
-                            $this->excludeYearClosingJournals($q, (int) $year);
-                            if ($month) {
-                                $q->whereMonth('transaction_date', '<=', $month);
-                            }
-                        })->sum('credit');
-
-                    $sumDebit = $startD + $moveD;
-                    $sumKredit = $startK + $moveK;
-                } else {
-                    // Accumulation from history
-                    $maxDate = $month ? \Carbon\Carbon::create($year, $month)->endOfMonth()->toDateString() : ($year . '-12-31');
-                    $sumDebit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                        ->whereHas('journal', function ($q) use ($maxDate, $year) {
-                            $q->whereDate('transaction_date', '<=', $maxDate);
-                            $this->excludeYearClosingJournals($q, (int) $year);
-                        })->sum('debit');
-                    $sumKredit = AccountingJournalDetail::where('accounting_account_id', $acc->id)
-                        ->whereHas('journal', function ($q) use ($maxDate, $year) {
-                            $q->whereDate('transaction_date', '<=', $maxDate);
-                            $this->excludeYearClosingJournals($q, (int) $year);
-                        })->sum('credit');
-                }
+                $sumDebit = $positionSums[$acc->id]['d'] ?? 0;
+                $sumKredit = $positionSums[$acc->id]['c'] ?? 0;
             }
 
             $saldo = $this->calculateStatementBalance($acc, (float) $sumDebit, (float) $sumKredit);
@@ -1931,36 +1986,21 @@ class AccountingController extends Controller
     {
         list($years, $selectedYear) = $this->getYearFilter($request);
         $selectedMonth = $this->getMonthFilter($request);
+        [$mode, $asOf, $rangeStart] = $this->resolveNeracaPeriod($request);
+        if ($asOf) {
+            $selectedYear = (int) $asOf->year;
+            $selectedMonth = null;
+        }
 
-        $kewajibanAccounts = AccountingAccount::where('type', 'Kewajiban')->orderBy('code')->get();
-        $ekuitasAccounts = AccountingAccount::where('type', 'Ekuitas')->orderBy('code')->get();
+        // Ekspor memuat posisi pada tanggal akhir (mode rentang: posisi akhir periode).
+        $positionDate = $this->positionDate($selectedYear, $selectedMonth, $asOf);
+        $periodLabel = $this->neracaPeriodLabel($mode === 'rentang' ? 'tanggal' : $mode, $positionDate, null, $selectedMonth);
+        $data = array_merge($this->neracaPosition($positionDate), compact('selectedYear', 'selectedMonth', 'periodLabel'));
 
-        $totalPendapatan = collect($this->getShuBalances(AccountingAccount::where('type', 'Pendapatan')->get(), $selectedYear, $selectedMonth))->sum('saldo');
-        $totalBeban = collect($this->getShuBalances(AccountingAccount::where('type', 'Beban')->get(), $selectedYear, $selectedMonth))->sum('saldo');
-        $shu = $totalPendapatan - $totalBeban;
-
-        // Group aset
-        $asetLancarAccounts = AccountingAccount::where('type', 'Aset Lancar')->orderBy('code')->get();
-        $asetTetapAccounts = AccountingAccount::where('type', 'Aset Tetap')->orderBy('code')->get();
-
-        $asetLancarBalances = $this->getBalances($asetLancarAccounts, $selectedYear, false, $selectedMonth);
-        $asetTetapBalances = $this->getBalances($asetTetapAccounts, $selectedYear, false, $selectedMonth);
-        $kewajibanBalances = $this->getBalances($kewajibanAccounts, $selectedYear, false, $selectedMonth);
-        $ekuitasBalances = $this->getBalances($ekuitasAccounts, $selectedYear, false, $selectedMonth);
-
-        $totalAsetLancar = collect($asetLancarBalances)->sum('saldo');
-        $totalAsetTetap = collect($asetTetapBalances)->sum('saldo');
-        $totalAset = $totalAsetLancar + $totalAsetTetap;
-        $totalKewajiban = collect($kewajibanBalances)->sum('saldo');
-        $totalEkuitas = collect($ekuitasBalances)->sum('saldo') + $shu;
-
-        $data = compact(
-            'asetLancarBalances', 'asetTetapBalances', 'kewajibanBalances', 'ekuitasBalances',
-            'totalAsetLancar', 'totalAsetTetap', 'totalAset', 'totalKewajiban', 'totalEkuitas',
-            'shu', 'selectedYear', 'selectedMonth'
-        );
         $format = $request->get('format', 'pdf');
-        $periodStr = $selectedMonth ? $selectedYear . '-' . str_pad($selectedMonth, 2, '0', STR_PAD_LEFT) : $selectedYear;
+        $periodStr = $asOf
+            ? $positionDate->toDateString()
+            : ($selectedMonth ? $selectedYear . '-' . str_pad($selectedMonth, 2, '0', STR_PAD_LEFT) : $selectedYear);
 
         if ($format == 'excel') {
             return Excel::download(new ReportExport('pdf.neraca', $data, 'Neraca'), 'neraca-' . $periodStr . '.xlsx');
