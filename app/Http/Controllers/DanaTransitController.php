@@ -105,12 +105,7 @@ class DanaTransitController extends Controller
         $applyCommonFilters($totalsQuery);
 
         // Total Kas Masuk Fisik (tidak menghitung alokasi_dana non-kas agar kas fisik tidak ganda)
-        $totalMasuk = (clone $totalsQuery)
-            ->where('jenis', 'masuk')
-            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
-            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'])
-            ->where('exclude_calculation', false)
-            ->sum('jumlah');
+        $totalMasuk = (clone $totalsQuery)->kasFisikMasuk()->sum('jumlah');
 
         // Total Alokasi Pencatatan Non-Kas (di dalam kas)
         $totalAlokasiNonKas = (clone $totalsQuery)
@@ -124,11 +119,7 @@ class DanaTransitController extends Controller
             ->sum('jumlah');
 
         // Total Kas Keluar Fisik (tidak menghitung penggunaan historis yang berstatus alokasi_dana)
-        $totalKeluar = (clone $totalsQuery)
-            ->where('jenis', 'keluar')
-            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
-            ->where('exclude_calculation', false)
-            ->sum('jumlah');
+        $totalKeluar = (clone $totalsQuery)->kasFisikKeluar()->sum('jumlah');
 
         // Jika user sedang memfilter khusus 1 Pos Dana (misal Dana Pendidikan) atau Semua Pos Dana Khusus,
         // tampilkan juga saldo bersih akun dana tersebut (Termasuk Alokasi Awal + Alokasi SHU - Penggunaan)
@@ -164,22 +155,37 @@ class DanaTransitController extends Controller
             ];
         }
 
-        // Saldo Kas Transit Sirkulasi Keseluruhan (Global Cash Pool)
-        $globalCashMasuk = DanaTransit::where('jenis', 'masuk')
-            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
-            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'])
-            ->where('exclude_calculation', false)
-            ->sum('jumlah');
-        $globalCashKeluar = DanaTransit::where('jenis', 'keluar')
-            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
-            ->where('exclude_calculation', false)
-            ->sum('jumlah');
-        $saldoTransit = ($accountFilter === 'semua') ? ($totalMasuk - $totalKeluar) : ($globalCashMasuk - $globalCashKeluar);
+        // Buku Kas: saldo adalah posisi pada satu tanggal (global, tidak ikut filter pencarian/jenis/akun/status),
+        // dihitung sama seperti Kas Utama 1.1.1 di Neraca (Saldo Awal terakhir + mutasi sejak itu).
+        //   - Semua periode : saldo setelah seluruh transaksi (s/d hari ini atau transaksi terakhir bila lebih akhir).
+        //   - Periode [A, B]: saldo awal periode (sebelum A) dan saldo akhir periode (s/d B).
+        $isPeriodFiltered = (bool) ($startDate || $endDate);
+        $lastTrx = DanaTransit::max('waktu_transaksi');
+        $latestPoint = now()->endOfDay();
+        if ($lastTrx && \Carbon\Carbon::parse($lastTrx)->gt($latestPoint)) {
+            $latestPoint = \Carbon\Carbon::parse($lastTrx)->endOfDay();
+        }
+        $periodEnd = $endDate ? \Carbon\Carbon::parse($endDate) : $latestPoint;
+        $kasAkhir = DanaTransit::kasBalanceAt($periodEnd);
+        $kasAwalPeriode = $startDate ? DanaTransit::kasBalanceBefore(\Carbon\Carbon::parse($startDate)) : null;
+        $saldoTransit = $kasAkhir['saldo'];
 
         // Ringkasan 8 Pos Dana Khusus (Laporan Penjelasan Neraca di Dalam Kas)
         $specialFundSummary = DanaTransit::getSpecialFundSummary($fundYear);
         $totalDanaKhususDiKas = $specialFundSummary['totals']['saldo_akhir'];
-        $kasOperasionalBebas = $saldoTransit - $totalDanaKhususDiKas;
+
+        // Kas Bebas memakai saldo kas pada titik waktu yang sama dengan Pos Dana: akhir tahun dana bila dipilih.
+        $kasBebasBasis = $fundYear
+            ? DanaTransit::kasBalanceAt(\Carbon\Carbon::create($fundYear, 12, 31))
+            : $kasAkhir;
+        $kasOperasionalBebas = $kasBebasBasis['saldo'] - $totalDanaKhususDiKas;
+
+        // Pintasan Tahun Buku (1 Jan – 31 Des) untuk filter periode.
+        $firstTrx = DanaTransit::min('waktu_transaksi');
+        $tahunBukuList = $firstTrx
+            ? range((int) \Carbon\Carbon::parse($firstTrx)->year, max((int) now()->year, (int) $latestPoint->year))
+            : [(int) now()->year];
+        $tahunBukuList = array_values(array_filter($tahunBukuList, fn ($y) => $y <= (int) now()->year + 1));
 
         $accounts = \App\Models\AccountingAccount::where('code', '!=', DanaTransit::CONTRA_ALLOCATION_ACCOUNT['code'])
             ->orderBy('code', 'asc')
@@ -204,6 +210,11 @@ class DanaTransitController extends Controller
             'totalAlokasiNonKas',
             'totalKeluar',
             'saldoTransit',
+            'kasAkhir',
+            'kasAwalPeriode',
+            'isPeriodFiltered',
+            'kasBebasBasis',
+            'tahunBukuList',
             'totalDanaKhususDiKas',
             'kasOperasionalBebas',
             'specialFundSummary',

@@ -401,6 +401,103 @@ class DanaTransit extends Model
             || in_array($this->sumber, ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'], true);
     }
 
+    /**
+     * Aturan tunggal "kas masuk fisik": abaikan baris diabaikan (all), alokasi non-kas, dan exclude_calculation.
+     * Baris exclude_mode 'journal' / 'dashboard' tetap dihitung (semantik lama).
+     */
+    public function scopeKasFisikMasuk(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
+    {
+        return $q->where('jenis', 'masuk')
+            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir'])
+            ->where('exclude_calculation', false);
+    }
+
+    /**
+     * Aturan tunggal "kas keluar fisik".
+     */
+    public function scopeKasFisikKeluar(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
+    {
+        return $q->where('jenis', 'keluar')
+            ->whereNotIn('exclude_mode', ['all', 'alokasi_dana'])
+            ->where('exclude_calculation', false);
+    }
+
+    /**
+     * Saldo buku kas (Dana Transit) pada akhir hari $date (inklusif).
+     *
+     * Sama dengan cara Neraca menghitung Kas 1.1.1 (roll-forward): Saldo Awal Kas pada tahun jangkar terakhir
+     * (<= tahun $date) + mutasi kas fisik Dana Transit sejak 1 Januari tahun jangkar s/d $date.
+     * Belum pernah ada Saldo Awal Kas: akumulasi seluruh baris s/d $date (perilaku lama).
+     * Saldo bersifat global: tidak mengikuti filter pencarian/jenis/akun/status di halaman.
+     */
+    public static function kasBalanceAt(\Carbon\Carbon $date): array
+    {
+        return self::computeKasBalance($date->copy()->endOfDay(), false);
+    }
+
+    /**
+     * Saldo buku kas sesaat SEBELUM $date (awal hari), dengan jangkar <= tahun $date.
+     * Untuk 1 Januari tahun T hasilnya tepat Saldo Awal Kas T. Dipakai sebagai "Saldo awal periode".
+     */
+    public static function kasBalanceBefore(\Carbon\Carbon $date): array
+    {
+        return self::computeKasBalance($date->copy()->startOfDay(), true);
+    }
+
+    /**
+     * @return array{saldo: float, sumber: string, jangkar: int|null, saldo_awal: float|null, mutasi: float,
+     *               masuk: float, keluar: float, kas_neraca: float, selisih: float, tanpa_jurnal: float, tanggal: \Carbon\Carbon}
+     */
+    protected static function computeKasBalance(\Carbon\Carbon $point, bool $before): array
+    {
+        $ledger = app(\App\Services\LedgerBalanceService::class);
+        $kasId = AccountingAccount::where('code', '1.1.1')->value('id');
+        $year = (int) $point->year;
+
+        $anchor = $kasId ? $ledger->anchorYear($kasId, $year) : null;
+        $opening = $anchor !== null ? $ledger->openingDebitBalance($kasId, $anchor) : null;
+
+        $op = $before ? '<' : '<=';
+        $base = function () use ($op, $point, $anchor) {
+            $q = self::query()->where('waktu_transaksi', $op, $point->toDateTimeString());
+            if ($anchor !== null) {
+                $q->where('waktu_transaksi', '>=', $anchor . '-01-01 00:00:00');
+            }
+
+            return $q;
+        };
+
+        $masuk = (float) $base()->kasFisikMasuk()->sum('jumlah');
+        $keluar = (float) $base()->kasFisikKeluar()->sum('jumlah');
+        $saldo = ($opening ?? 0.0) + $masuk - $keluar;
+
+        // Rekonsiliasi dengan Kas Utama 1.1.1 di Buku Besar/Neraca pada titik waktu yang sama.
+        $kasNeraca = 0.0;
+        if ($kasId) {
+            $kasNeraca = $before
+                ? $ledger->debitBalanceBefore($kasId, $point)['saldo']
+                : $ledger->debitBalance($kasId, $point)['saldo'];
+        }
+        // Penjelas selisih paling umum: baris "Dashboard Saja (Tanpa Jurnal)" dihitung di buku kas tetapi tidak dijurnal.
+        $tanpaJurnal = (float) $base()->kasFisikMasuk()->where('exclude_mode', 'journal')->sum('jumlah')
+            - (float) $base()->kasFisikKeluar()->where('exclude_mode', 'journal')->sum('jumlah');
+
+        return [
+            'saldo' => $saldo,
+            'sumber' => $opening !== null ? 'saldo_awal' : 'akumulasi_lama',
+            'jangkar' => $anchor,
+            'saldo_awal' => $opening,
+            'mutasi' => $masuk - $keluar,
+            'masuk' => $masuk,
+            'keluar' => $keluar,
+            'kas_neraca' => $kasNeraca,
+            'selisih' => round($saldo - $kasNeraca, 2),
+            'tanpa_jurnal' => $tanpaJurnal,
+            'tanggal' => $before ? $point->copy()->subDay() : $point->copy(),
+        ];
+    }
+
     protected static function booted()
     {
         // Kecualikan dana transit yang berasal dari transaksi akun Admin / Operator

@@ -143,6 +143,20 @@
     </div>
 @endif
 
+<div class="d-flex align-items-center flex-wrap gap-2 mb-2" style="font-size: 12px;">
+    <span class="fw-bold text-secondary"><i class="fa-solid fa-book me-1"></i>Tahun Buku:</span>
+    @foreach($tahunBukuList as $ty)
+        @php
+            $tyActive = request('periode') === 'custom'
+                && request('start_date') === $ty . '-01-01'
+                && request('end_date') === $ty . '-12-31';
+        @endphp
+        <a href="{{ route('dana-transit.index', array_merge(request()->except(['periode', 'start_date', 'end_date', 'page']), ['periode' => 'custom', 'start_date' => $ty . '-01-01', 'end_date' => $ty . '-12-31'])) }}"
+           class="btn btn-sm {{ $tyActive ? 'btn-primary' : 'btn-outline-secondary' }} fw-bold py-0" style="font-size: 12px;">{{ $ty }}</a>
+    @endforeach
+    <span class="text-muted ms-1" style="font-size: 11px;">Saldo awal tahun buku otomatis = saldo akhir tahun sebelumnya.</span>
+</div>
+
 <div class="row g-3 mb-4">
     <div class="col-md-3">
         <div class="card bg-success text-white shadow-sm border-0 rounded-3 h-100">
@@ -166,8 +180,40 @@
         <div class="card text-white shadow-sm border-0 rounded-3 h-100" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);">
             <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
                 <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.9;">Total Akumulasi Kas (Saldo Transit)</h6>
-                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">{{ $saldoTransit < 0 ? '-Rp ' . number_format(abs($saldoTransit), 0, ',', '.') : 'Rp ' . number_format($saldoTransit, 0, ',', '.') }}</h4>
-                <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Seluruh fisik uang di Kas Utama (1.1.1)</div>
+                @php
+                    $fmtRp = fn ($v) => ($v < 0 ? '-Rp ' : 'Rp ') . number_format(abs($v), 0, ',', '.');
+                    $fmtTgl = fn ($d) => $d->copy()->locale('id')->translatedFormat('j M Y');
+                @endphp
+                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">{{ $fmtRp($saldoTransit) }}</h4>
+                <div class="mt-1" style="font-size: 10px; opacity: 0.9;">
+                    @if($isPeriodFiltered)
+                        @if($kasAwalPeriode)
+                            <div>Saldo awal periode: <span class="fw-bold text-nowrap">{{ $fmtRp($kasAwalPeriode['saldo']) }}</span></div>
+                        @endif
+                        <div>Saldo akhir periode ({{ $fmtTgl($kasAkhir['tanggal']) }}): <span class="fw-bold text-nowrap">{{ $fmtRp($kasAkhir['saldo']) }}</span></div>
+                    @elseif($kasAkhir['sumber'] === 'saldo_awal')
+                        Saldo awal {{ $kasAkhir['jangkar'] }}: <span class="text-nowrap">{{ $fmtRp($kasAkhir['saldo_awal']) }}</span>
+                        + mutasi sejak 1 Jan {{ $kasAkhir['jangkar'] }}: <span class="text-nowrap">{{ $fmtRp($kasAkhir['mutasi']) }}</span>
+                    @else
+                        Seluruh fisik uang di Kas Utama (1.1.1)
+                    @endif
+                </div>
+                @foreach(collect([$kasAwalPeriode, $kasAkhir])->filter() as $titik)
+                    @if(abs($titik['selisih']) >= 1)
+                        <div class="mt-1 fw-bold" style="font-size: 9.5px; color: #fde68a;">
+                            <i class="fa-solid fa-triangle-exclamation me-1"></i>Beda dengan Kas Neraca per {{ $fmtTgl($titik['tanggal']) }}
+                            ({{ $fmtRp($titik['kas_neraca']) }}): selisih {{ $fmtRp($titik['selisih']) }}
+                            @if(abs($titik['tanpa_jurnal']) >= 1)
+                                — {{ $fmtRp($titik['tanpa_jurnal']) }} dari transaksi "Dashboard Saja (Tanpa Jurnal)"
+                            @endif
+                        </div>
+                    @endif
+                @endforeach
+                @if(collect([$kasAwalPeriode, $kasAkhir])->filter()->every(fn ($t) => abs($t['selisih']) < 1))
+                    <div class="mt-1" style="font-size: 9.5px; color: #bbf7d0;">
+                        <i class="fa-solid fa-circle-check me-1"></i>Cocok dengan Kas Utama di Neraca
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -187,6 +233,9 @@
                 </div>
                 <div class="text-muted mt-1" style="font-size: 10px;">
                     Kas Bebas = Akumulasi Kas &minus; Dana Khusus
+                    @if($fundYear)
+                        <br>Saldo kas akhir {{ $fundYear }}: {{ $fmtRp($kasBebasBasis['saldo']) }}
+                    @endif
                 </div>
             </div>
         </div>
