@@ -158,7 +158,7 @@
                 </div>
             </div>
             <a href="{{ route('dana-transit.index') }}" class="card-footer bg-transparent border-0 text-white text-decoration-none text-center" style="font-size: 13px; font-weight: 600; padding-bottom: 15px;">
-                Kelola Dana Transit & Pos Dana <i class="fa-solid fa-arrow-right ms-1"></i>
+                Buka Buku Kas (Dana Transit) & Pos Dana <i class="fa-solid fa-arrow-right ms-1"></i>
             </a>
         </div>
     </div>
