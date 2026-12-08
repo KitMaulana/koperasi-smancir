@@ -1,4 +1,4 @@
-@extends('pdf.layout', ['title' => 'NERACA (BALANCE SHEET)', 'subtitle' => 'Per ' . (isset($selectedMonth) && $selectedMonth ? [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'][$selectedMonth] : '31 Desember') . ' ' . $selectedYear])
+@extends('pdf.layout', ['title' => 'NERACA (BALANCE SHEET)', 'subtitle' => isset($periodLabel) ? $periodLabel : 'Per ' . (isset($selectedMonth) && $selectedMonth ? [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'][$selectedMonth] : '31 Desember') . ' ' . $selectedYear])
 
 @section('content')
 <table style="width: 100%;">

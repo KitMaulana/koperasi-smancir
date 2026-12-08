@@ -449,6 +449,13 @@ Route::middleware('auth')->group(function () {
     Route::patch('/dana-transit/{id}/toggle-calculation', [\App\Http\Controllers\DanaTransitController::class, 'toggleCalculation'])->name('dana-transit.toggle-calculation');
     Route::post('/dana-transit/bulk-action', [\App\Http\Controllers\DanaTransitController::class, 'bulkAction'])->name('dana-transit.bulk-action');
 
+    // Kas Opname (berita acara hitung fisik kas vs Buku Kas)
+    Route::get('/dana-transit/kas-opname', [\App\Http\Controllers\KasOpnameController::class, 'index'])->name('kas-opname.index');
+    Route::get('/dana-transit/kas-opname/saldo', [\App\Http\Controllers\KasOpnameController::class, 'saldo'])->name('kas-opname.saldo');
+    Route::post('/dana-transit/kas-opname', [\App\Http\Controllers\KasOpnameController::class, 'store'])->name('kas-opname.store');
+    Route::get('/dana-transit/kas-opname/{kasOpname}/cetak', [\App\Http\Controllers\KasOpnameController::class, 'print'])->name('kas-opname.print');
+    Route::delete('/dana-transit/kas-opname/{kasOpname}', [\App\Http\Controllers\KasOpnameController::class, 'destroy'])->name('kas-opname.destroy');
+
     // Pembukuan Kopmart
     Route::get('/kopmart/infografis', [\App\Http\Controllers\KopmartController::class, 'infografis'])->name('kopmart.infografis');
     Route::get('/kopmart', [\App\Http\Controllers\KopmartController::class, 'index'])->name('kopmart.index');

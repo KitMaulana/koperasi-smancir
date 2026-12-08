@@ -410,7 +410,7 @@
                 @endif
                 <li class="{{ request()->is('dana-transit*') ? 'active' : '' }}">
                     <a href="{{ route('dana-transit.index') }}">
-                        <i class="fa-solid fa-money-bill-transfer"></i> Dana Transit
+                        <i class="fa-solid fa-book"></i> Buku Kas (Dana Transit)
                     </a>
                 </li>
                 @endif

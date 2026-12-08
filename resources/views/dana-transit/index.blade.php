@@ -3,11 +3,14 @@
 @section('content')
 <div class="row mb-3 align-items-center">
     <div class="col-md-6">
-        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);"><i class="fa-solid fa-arrows-spin me-2"></i>Dana Transit & Komposisi Kas</h4>
-        <div class="text-muted" style="font-size: 12px;">Pencatatan sirkulasi kas fisik & pemisahan pos dana khusus (Dana Pendidikan, Sosial, Cadangan, dll) di dalam Kas</div>
+        <h4 class="mb-0 fw-bold" style="color: var(--smancir-blue);"><i class="fa-solid fa-book me-2"></i>Buku Kas (Dana Transit)</h4>
+        <div class="text-muted" style="font-size: 12px;">Catatan kas masuk &amp; keluar dengan saldo berjalan — saldonya harus sama dengan Kas Utama (1.1.1) di Neraca. Termasuk pemisahan pos dana khusus di dalam Kas.</div>
     </div>
     <div class="col-md-6 mt-2 mt-md-0">
         <div class="d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
+            <a href="{{ route('kas-opname.index') }}" class="btn btn-outline-success fw-bold px-3 shadow-sm" style="border-radius: 8px; font-size: 13px;">
+                <i class="fa-solid fa-money-bill-wave me-1"></i> Kas Opname
+            </a>
             <button class="btn btn-outline-primary fw-bold px-3 shadow-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePosDanaKhusus" aria-expanded="true" style="border-radius: 8px; font-size: 13px;">
                 <i class="fa-solid fa-layer-group me-1"></i> Tabel Pos Dana di Kas
             </button>
@@ -25,6 +28,7 @@
 <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-3">
         <form action="{{ route('dana-transit.index') }}" method="GET" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="{{ $tab }}">
             <div class="col-md-2">
                 <label class="form-label mb-1 fw-bold text-muted" style="font-size: 11px; text-transform: uppercase;">Cari Keterangan</label>
                 <div class="input-group">
@@ -143,6 +147,52 @@
     </div>
 @endif
 
+<div class="d-flex align-items-center flex-wrap gap-2 mb-2" style="font-size: 12px;">
+    <span class="fw-bold text-secondary"><i class="fa-solid fa-book me-1"></i>Tahun Buku:</span>
+    @foreach($tahunBukuList as $ty)
+        @php
+            $tyActive = request('periode') === 'custom'
+                && request('start_date') === $ty . '-01-01'
+                && request('end_date') === $ty . '-12-31';
+        @endphp
+        <a href="{{ route('dana-transit.index', array_merge(request()->except(['periode', 'start_date', 'end_date', 'page']), ['periode' => 'custom', 'start_date' => $ty . '-01-01', 'end_date' => $ty . '-12-31'])) }}"
+           class="btn btn-sm {{ $tyActive ? 'btn-primary' : 'btn-outline-secondary' }} fw-bold py-0" style="font-size: 12px;">{{ $ty }}</a>
+    @endforeach
+    <span class="text-muted ms-1" style="font-size: 11px;">Saldo awal tahun buku otomatis = saldo akhir tahun sebelumnya.</span>
+</div>
+
+@if($tanpaJurnal['count'] > 0)
+    <div class="alert alert-warning py-2 px-3 mb-2 d-flex align-items-center flex-wrap gap-2" style="font-size: 12.5px;">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>
+            Ada <strong>{{ $tanpaJurnal['count'] }} transaksi "Dashboard Saja (Tanpa Jurnal)"</strong>
+            (masuk Rp {{ number_format($tanpaJurnal['masuk'], 0, ',', '.') }}, keluar Rp {{ number_format($tanpaJurnal['keluar'], 0, ',', '.') }}).
+            Transaksi ini tidak tercatat di Buku Besar, sehingga saldo Buku Kas berbeda dengan Kas di Neraca.
+        </span>
+        <a href="{{ route('dana-transit.index', ['status_hitung' => 'journal']) }}" class="btn btn-sm btn-outline-dark py-0 fw-bold ms-auto">Lihat transaksinya</a>
+    </div>
+@endif
+
+<div class="d-flex align-items-center flex-wrap gap-2 mb-3" style="font-size: 12px;">
+    <span class="fw-bold text-secondary"><i class="fa-solid fa-money-bill-wave me-1"></i>Kas Opname terakhir:</span>
+    @if($lastOpname)
+        <span>{{ $lastOpname->tanggal->locale('id')->translatedFormat('j F Y') }} — fisik Rp {{ number_format($lastOpname->saldo_fisik, 0, ',', '.') }},</span>
+        @if($lastOpname->status === 'cocok')
+            <span class="badge bg-success">Cocok dengan Buku Kas</span>
+        @else
+            <span class="badge {{ $lastOpname->status === 'lebih' ? 'bg-warning text-dark' : 'bg-danger' }}">
+                Fisik {{ $lastOpname->status === 'lebih' ? 'lebih' : 'kurang' }} Rp {{ number_format(abs($lastOpname->selisih), 0, ',', '.') }}
+            </span>
+        @endif
+        @if($lastOpname->tanggal->lt(now()->subMonth()->startOfDay()))
+            <span class="text-danger fw-bold">· sudah lebih dari sebulan, lakukan kas opname lagi</span>
+        @endif
+    @else
+        <span class="text-muted">belum pernah dilakukan.</span>
+    @endif
+    <a href="{{ route('kas-opname.index') }}" class="ms-1 fw-bold text-decoration-none">Lakukan kas opname &rarr;</a>
+</div>
+
 <div class="row g-3 mb-4">
     <div class="col-md-3">
         <div class="card bg-success text-white shadow-sm border-0 rounded-3 h-100">
@@ -166,8 +216,40 @@
         <div class="card text-white shadow-sm border-0 rounded-3 h-100" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);">
             <div class="card-body p-3 text-center d-flex flex-column justify-content-center">
                 <h6 class="text-uppercase mb-1" style="font-size: 11px; opacity:0.9;">Total Akumulasi Kas (Saldo Transit)</h6>
-                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">{{ $saldoTransit < 0 ? '-Rp ' . number_format(abs($saldoTransit), 0, ',', '.') : 'Rp ' . number_format($saldoTransit, 0, ',', '.') }}</h4>
-                <div class="mt-1" style="font-size: 10px; opacity: 0.85;">Seluruh fisik uang di Kas Utama (1.1.1)</div>
+                @php
+                    $fmtRp = fn ($v) => ($v < 0 ? '-Rp ' : 'Rp ') . number_format(abs($v), 0, ',', '.');
+                    $fmtTgl = fn ($d) => $d->copy()->locale('id')->translatedFormat('j M Y');
+                @endphp
+                <h4 class="mb-0 fw-bold text-nowrap" style="font-size: clamp(1.05rem, 1.4vw, 1.35rem);">{{ $fmtRp($saldoTransit) }}</h4>
+                <div class="mt-1" style="font-size: 10px; opacity: 0.9;">
+                    @if($isPeriodFiltered)
+                        @if($kasAwalPeriode)
+                            <div>Saldo awal periode: <span class="fw-bold text-nowrap">{{ $fmtRp($kasAwalPeriode['saldo']) }}</span></div>
+                        @endif
+                        <div>Saldo akhir periode ({{ $fmtTgl($kasAkhir['tanggal']) }}): <span class="fw-bold text-nowrap">{{ $fmtRp($kasAkhir['saldo']) }}</span></div>
+                    @elseif($kasAkhir['sumber'] === 'saldo_awal')
+                        Saldo awal {{ $kasAkhir['jangkar'] }}: <span class="text-nowrap">{{ $fmtRp($kasAkhir['saldo_awal']) }}</span>
+                        + mutasi sejak 1 Jan {{ $kasAkhir['jangkar'] }}: <span class="text-nowrap">{{ $fmtRp($kasAkhir['mutasi']) }}</span>
+                    @else
+                        Seluruh fisik uang di Kas Utama (1.1.1)
+                    @endif
+                </div>
+                @foreach(collect([$kasAwalPeriode, $kasAkhir])->filter() as $titik)
+                    @if(abs($titik['selisih']) >= 1)
+                        <div class="mt-1 fw-bold" style="font-size: 9.5px; color: #fde68a;">
+                            <i class="fa-solid fa-triangle-exclamation me-1"></i>Beda dengan Kas Neraca per {{ $fmtTgl($titik['tanggal']) }}
+                            ({{ $fmtRp($titik['kas_neraca']) }}): selisih {{ $fmtRp($titik['selisih']) }}
+                            @if(abs($titik['tanpa_jurnal']) >= 1)
+                                — {{ $fmtRp($titik['tanpa_jurnal']) }} dari transaksi "Dashboard Saja (Tanpa Jurnal)"
+                            @endif
+                        </div>
+                    @endif
+                @endforeach
+                @if(collect([$kasAwalPeriode, $kasAkhir])->filter()->every(fn ($t) => abs($t['selisih']) < 1))
+                    <div class="mt-1" style="font-size: 9.5px; color: #bbf7d0;">
+                        <i class="fa-solid fa-circle-check me-1"></i>Cocok dengan Kas Utama di Neraca
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -187,6 +269,9 @@
                 </div>
                 <div class="text-muted mt-1" style="font-size: 10px;">
                     Kas Bebas = Akumulasi Kas &minus; Dana Khusus
+                    @if($fundYear)
+                        <br>Saldo kas akhir {{ $fundYear }}: {{ $fmtRp($kasBebasBasis['saldo']) }}
+                    @endif
                 </div>
             </div>
         </div>
@@ -367,20 +452,50 @@
 
 <div class="card shadow-sm border-0 rounded-3">
     <div class="card-body">
-        
+
+        <ul class="nav nav-tabs mb-3" style="font-size: 13px;">
+            <li class="nav-item">
+                <a class="nav-link fw-bold {{ $tab === 'kas' ? 'active' : '' }}"
+                   href="{{ route('dana-transit.index', array_merge(request()->except(['tab', 'page']), ['tab' => 'kas', 'status_hitung' => $statusHitung === 'alokasi_dana' ? 'semua' : $statusHitung])) }}">
+                    <i class="fa-solid fa-book me-1"></i>Transaksi Kas
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">{{ $tabCounts['kas'] }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-bold {{ $tab === 'alokasi' ? 'active' : '' }}"
+                   href="{{ route('dana-transit.index', array_merge(request()->except(['tab', 'page']), ['tab' => 'alokasi'])) }}">
+                    <i class="fa-solid fa-bookmark me-1"></i>Alokasi Pos Dana (Non-Kas)
+                    <span class="badge bg-primary-subtle text-primary-emphasis ms-1">{{ $tabCounts['alokasi'] }}</span>
+                </a>
+            </li>
+        </ul>
+        @if($tab === 'alokasi')
+            <div class="alert alert-info py-2 mb-3" style="font-size: 12px;">
+                <i class="fa-solid fa-circle-info me-1"></i>
+                Baris di tab ini hanya mencatat <strong>peruntukan dana</strong> (Saldo Awal Pos Dana, Alokasi SHU, Penyesuaian). Uangnya sudah ada di Kas Utama, jadi baris ini <strong>tidak mengubah saldo Buku Kas</strong>.
+            </div>
+        @else
+            <div class="text-muted mb-2" style="font-size: 11.5px;">
+                <i class="fa-solid fa-circle-info me-1"></i>Kolom <strong>Saldo</strong> = saldo Buku Kas setelah transaksi tersebut (urut waktu), tidak terpengaruh filter. Baris bertanda "—" tidak mengubah kas.
+            </div>
+        @endif
+
         <div class="table-responsive">
             <table class="table table-hover align-middle">
                 <thead class="table-light">
                     <tr>
                         <th width="3%"><input type="checkbox" id="selectAll" class="form-check-input"></th>
                         <th width="4%">NO</th>
-                        <th width="14%">WAKTU</th>
+                        <th width="12%">WAKTU</th>
                         <th width="8%">JENIS</th>
-                        <th width="13%">SUMBER</th>
-                        <th width="14%">NOMINAL</th>
-                        <th width="18%">KETERANGAN</th>
-                        <th width="14%">LAWAN AKUN</th>
-                        <th width="12%">AKSI</th>
+                        <th width="11%">SUMBER</th>
+                        <th width="13%">NOMINAL</th>
+                        @if($tab === 'kas')
+                            <th width="12%" class="text-end">SALDO</th>
+                        @endif
+                        <th width="16%">KETERANGAN</th>
+                        <th width="12%">LAWAN AKUN</th>
+                        <th width="11%">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -437,6 +552,16 @@
                                 <span class="text-nowrap">Rp {{ number_format($transaksi->jumlah, 0, ',', '.') }}</span>
                             @endif
                         </td>
+                        @if($tab === 'kas')
+                            @php $sb = $saldoBerjalan[$transaksi->id] ?? null; @endphp
+                            <td class="text-end text-nowrap {{ $sb && $sb['kas'] ? 'fw-bold' : 'text-muted' }}" style="font-size: 12.5px;">
+                                @if($sb && $sb['kas'])
+                                    <span class="{{ $sb['saldo'] < 0 ? 'text-danger' : '' }}">{{ $sb['saldo'] < 0 ? '-' : '' }}Rp {{ number_format(abs($sb['saldo']), 0, ',', '.') }}</span>
+                                @else
+                                    <span title="Tidak mengubah saldo kas">—</span>
+                                @endif
+                            </td>
+                        @endif
                         <td>
                             <span style="font-size: 13px;">{{ $transaksi->keterangan ?? '-' }}</span>
                         </td>
@@ -518,16 +643,19 @@
                                                 </button>
                                             </form>
                                         </li>
+                                        @if($isSuperAdmin || $transaksi->exclude_mode === 'journal')
                                         <li>
-                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
+                                            <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST"
+                                                  onsubmit="return confirm('Transaksi tanpa jurnal tidak tercatat di Buku Besar, sehingga saldo Buku Kas akan berbeda dengan Kas di Neraca. Lanjutkan?')">
                                                 @csrf
                                                 @method('PATCH')
                                                 <input type="hidden" name="exclude_mode" value="journal">
                                                 <button type="submit" class="dropdown-item fw-bold @if($transaksi->exclude_mode === 'journal') active @endif" style="font-size: 13px;">
-                                                    <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard Saja (Tanpa Jurnal)
+                                                    <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard Saja (Tanpa Jurnal) <span class="badge bg-warning text-dark ms-1">Super Admin</span>
                                                 </button>
                                             </form>
                                         </li>
+                                        @endif
                                         <li>
                                             <form action="{{ route('dana-transit.toggle-calculation', $transaksi->id) }}" method="POST">
                                                 @csrf
@@ -641,7 +769,7 @@
                                                         <option value="none" {{ $transaksi->exclude_mode === 'none' ? 'selected' : '' }}>Hitung di Dashboard & Laporan Keuangan (Kas Fisik)</option>
                                                         <option value="alokasi_dana" {{ $transaksi->exclude_mode === 'alokasi_dana' ? 'selected' : '' }}>Alokasi Dana di Dalam Kas (Hanya Pencatatan Pos Dana — Tanpa Tambah Kas Fisik)</option>
                                                         <option value="dashboard" {{ $transaksi->exclude_mode === 'dashboard' ? 'selected' : '' }}>Abaikan Penjumlahan di Dashboard Saja</option>
-                                                        <option value="journal" {{ $transaksi->exclude_mode === 'journal' ? 'selected' : '' }}>Muncul di Dashboard Saja (Tanpa Jurnal)</option>
+                                                        <option value="journal" {{ $transaksi->exclude_mode === 'journal' ? 'selected' : '' }} {{ !$isSuperAdmin && $transaksi->exclude_mode !== 'journal' ? 'disabled' : '' }}>Muncul di Dashboard Saja (Tanpa Jurnal) — khusus Super Admin, membuat Buku Kas beda dengan Neraca</option>
                                                         <option value="all" {{ $transaksi->exclude_mode === 'all' ? 'selected' : '' }}>Abaikan di Dashboard & Semua Laporan Keuangan</option>
                                                     </select>
                                                     <div class="form-text" style="font-size: 11px;">
@@ -664,7 +792,9 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" class="text-center py-4">Belum ada transaksi dana transit.</td>
+                        <td colspan="{{ $tab === 'kas' ? 10 : 9 }}" class="text-center py-4">
+                            {{ $tab === 'kas' ? 'Belum ada transaksi kas.' : 'Belum ada pencatatan alokasi pos dana.' }}
+                        </td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -754,7 +884,7 @@
                             <option value="none" selected>Hitung di Dashboard & Laporan Keuangan (Kas Fisik)</option>
                             <option value="alokasi_dana">Alokasi Dana di Dalam Kas (Hanya Pencatatan Pos Dana — Tanpa Tambah Kas Fisik)</option>
                             <option value="dashboard">Abaikan Penjumlahan di Dashboard Saja</option>
-                            <option value="journal">Muncul di Dashboard Saja (Tanpa Jurnal)</option>
+                            <option value="journal" {{ $isSuperAdmin ? '' : 'disabled' }}>Muncul di Dashboard Saja (Tanpa Jurnal) — khusus Super Admin, membuat Buku Kas beda dengan Neraca</option>
                             <option value="all">Abaikan di Dashboard & Semua Laporan Keuangan</option>
                         </select>
                         <div class="form-text" style="font-size: 11px;">
@@ -801,11 +931,13 @@
                             <i class="fa-solid fa-gauge-high me-2 text-warning"></i> Abaikan Dashboard Saja
                         </button>
                     </li>
+                    @if($isSuperAdmin)
                     <li>
                         <button type="button" onclick="submitBulkAction('journal')" class="dropdown-item fw-bold" style="font-size: 13px;">
-                            <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard Saja (Tanpa Jurnal)
+                            <i class="fa-solid fa-chart-line me-2 text-info"></i> Dashboard Saja (Tanpa Jurnal) <span class="badge bg-warning text-dark ms-1">Super Admin</span>
                         </button>
                     </li>
+                    @endif
                     <li>
                         <button type="button" onclick="submitBulkAction('all')" class="dropdown-item fw-bold" style="font-size: 13px;">
                             <i class="fa-solid fa-ban me-2 text-danger"></i> Abaikan Semua
@@ -953,6 +1085,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+// Peringatan saat memilih status "Tanpa Jurnal" di form tambah/edit.
+document.addEventListener('focusin', function (e) {
+    if (e.target.matches && e.target.matches('select[name="exclude_mode"]')) {
+        e.target.dataset.prev = e.target.value;
+    }
+});
+document.addEventListener('change', function (e) {
+    var sel = e.target;
+    if (!sel.matches || !sel.matches('select[name="exclude_mode"]') || sel.value !== 'journal') return;
+    if (!confirm('Transaksi tanpa jurnal tidak tercatat di Buku Besar, sehingga saldo Buku Kas akan berbeda dengan Kas di Neraca. Tetap pilih status ini?')) {
+        sel.value = sel.dataset.prev || 'none';
+    }
+});
+
 function submitBulkAction(action) {
     const selectedIds = Array.from(document.querySelectorAll('.rowCheckbox:checked')).map(cb => cb.value);
     if (selectedIds.length === 0) return;
@@ -967,7 +1113,7 @@ function submitBulkAction(action) {
     } else if (action === 'dashboard') {
         confirmMsg = 'Abaikan penjumlahan di dashboard saja untuk semua transaksi terpilih?';
     } else if (action === 'journal') {
-        confirmMsg = 'Munculkan di dashboard saja (tanpa jurnal) untuk semua transaksi terpilih?';
+        confirmMsg = 'PERINGATAN: transaksi tanpa jurnal tidak tercatat di Buku Besar, sehingga saldo Buku Kas akan berbeda dengan Kas di Neraca.\n\nMunculkan di dashboard saja (tanpa jurnal) untuk semua transaksi terpilih?';
     } else if (action === 'all') {
         confirmMsg = 'Abaikan semua transaksi terpilih dari dashboard & semua laporan keuangan?';
     } else if (action === 'exclude') {
