@@ -424,6 +424,94 @@ class DanaTransit extends Model
     }
 
     /**
+     * Baris pencatatan Alokasi Pos Dana (non-kas): uangnya sudah ada di Kas, baris ini hanya mencatat peruntukan.
+     * Kebalikan dari scopeTransaksiKas; definisinya sama dengan isNonCashAllocation().
+     */
+    public function scopeAlokasiNonKas(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
+    {
+        return $q->where(function ($w) {
+            $w->where('exclude_mode', 'alokasi_dana')
+                ->orWhereIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir']);
+        });
+    }
+
+    /**
+     * Baris transaksi kas (semua selain pencatatan Alokasi Pos Dana non-kas).
+     */
+    public function scopeTransaksiKas(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
+    {
+        return $q->where('exclude_mode', '!=', 'alokasi_dana')
+            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu', 'penyesuaian_akhir']);
+    }
+
+    /**
+     * Saldo berjalan buku kas SETELAH masing-masing baris, seperti kolom "Saldo" pada buku kas manual.
+     *
+     * Urutan buku kas: waktu_transaksi lalu id (naik). Saldo bersifat global (tidak ikut filter halaman) dan memakai
+     * jangkar Saldo Awal yang sama dengan kasBalanceAt(), sehingga saldo baris terakhir suatu hari = saldo hari itu.
+     * 'kas' = false untuk baris yang tidak mengubah kas (alokasi non-kas, diabaikan).
+     *
+     * @param  iterable<DanaTransit>  $rows
+     * @return array<int, array{saldo: float, kas: bool}>
+     */
+    public static function runningBalances(iterable $rows): array
+    {
+        $rows = collect($rows);
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $ledger = app(\App\Services\LedgerBalanceService::class);
+        $kasId = AccountingAccount::where('code', '1.1.1')->value('id');
+        $key = fn ($waktu, $id) => \Carbon\Carbon::parse($waktu)->format('Y-m-d H:i:s') . '#' . str_pad((string) $id, 12, '0', STR_PAD_LEFT);
+
+        $anchorByYear = [];
+        $groups = [];
+        foreach ($rows as $r) {
+            $y = (int) \Carbon\Carbon::parse($r->waktu_transaksi)->year;
+            if (!array_key_exists($y, $anchorByYear)) {
+                $anchorByYear[$y] = $kasId ? $ledger->anchorYear($kasId, $y) : null;
+            }
+            $groups[$anchorByYear[$y] ?? 'none'][] = $r;
+        }
+
+        $out = [];
+        foreach ($groups as $anchor => $groupRows) {
+            $hasAnchor = $anchor !== 'none';
+            $opening = $hasAnchor ? (float) $ledger->openingDebitBalance($kasId, (int) $anchor) : 0.0;
+            $maxWaktu = collect($groupRows)->map(fn ($r) => \Carbon\Carbon::parse($r->waktu_transaksi)->format('Y-m-d H:i:s'))->max();
+
+            $fetch = function (string $scope, int $sign) use ($hasAnchor, $anchor, $maxWaktu, $key) {
+                $q = self::query()->{$scope}()->where('waktu_transaksi', '<=', $maxWaktu);
+                if ($hasAnchor) {
+                    $q->where('waktu_transaksi', '>=', $anchor . '-01-01 00:00:00');
+                }
+
+                return $q->get(['id', 'waktu_transaksi', 'jumlah'])
+                    ->map(fn ($m) => ['key' => $key($m->waktu_transaksi, $m->id), 'id' => (int) $m->id, 'amt' => $sign * (float) $m->jumlah]);
+            };
+
+            $moves = $fetch('kasFisikMasuk', 1)->concat($fetch('kasFisikKeluar', -1))->sortBy('key')->values();
+            $cashIds = $moves->pluck('id')->flip();
+
+            $sortedRows = collect($groupRows)->sortBy(fn ($r) => $key($r->waktu_transaksi, $r->id))->values();
+            $acc = 0.0;
+            $i = 0;
+            $n = $moves->count();
+            foreach ($sortedRows as $r) {
+                $rk = $key($r->waktu_transaksi, $r->id);
+                while ($i < $n && $moves[$i]['key'] <= $rk) {
+                    $acc += $moves[$i]['amt'];
+                    $i++;
+                }
+                $out[$r->id] = ['saldo' => $opening + $acc, 'kas' => $cashIds->has((int) $r->id)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Saldo buku kas (Dana Transit) pada akhir hari $date (inklusif).
      *
      * Sama dengan cara Neraca menghitung Kas 1.1.1 (roll-forward): Saldo Awal Kas pada tahun jangkar terakhir

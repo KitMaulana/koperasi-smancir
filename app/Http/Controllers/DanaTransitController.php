@@ -89,16 +89,37 @@ class DanaTransitController extends Controller
             }
         };
 
+        // Tab daftar: "kas" = transaksi kas (buku kas), "alokasi" = pencatatan Alokasi Pos Dana (non-kas).
+        $tab = $request->input('tab') === 'alokasi' || $statusHitung === 'alokasi_dana' ? 'alokasi' : 'kas';
+
         $query = DanaTransit::with('account');
         if ($filter && $filter !== 'semua') {
             $query->where('jenis', $filter);
         }
         $applyCommonFilters($query);
 
+        $tabCounts = [
+            'kas' => (clone $query)->transaksiKas()->count(),
+            'alokasi' => (clone $query)->alokasiNonKas()->count(),
+        ];
+        $tab === 'alokasi' ? $query->alokasiNonKas() : $query->transaksiKas();
+
         $transaksis = $query->orderBy('waktu_transaksi', 'desc')
             ->orderBy('id', 'desc')
             ->paginate($perPage)
             ->appends($request->query());
+
+        // Kolom "Saldo" seperti buku kas manual (global, tidak ikut filter).
+        $saldoBerjalan = $tab === 'kas' ? DanaTransit::runningBalances($transaksis->getCollection()) : [];
+
+        // Transaksi "Dashboard Saja (Tanpa Jurnal)" membuat Buku Kas berbeda dengan Kas di Neraca.
+        $tanpaJurnal = [
+            'count' => DanaTransit::where('exclude_mode', 'journal')->count(),
+            'masuk' => (float) DanaTransit::kasFisikMasuk()->where('exclude_mode', 'journal')->sum('jumlah'),
+            'keluar' => (float) DanaTransit::kasFisikKeluar()->where('exclude_mode', 'journal')->sum('jumlah'),
+        ];
+        $isSuperAdmin = (bool) $request->user()?->isSuperAdmin();
+        $lastOpname = \App\Models\KasOpname::orderByDesc('tanggal')->orderByDesc('id')->first();
 
         // Totals query for physical cash circulation
         $totalsQuery = DanaTransit::query();
@@ -215,6 +236,12 @@ class DanaTransitController extends Controller
             'isPeriodFiltered',
             'kasBebasBasis',
             'tahunBukuList',
+            'tab',
+            'tabCounts',
+            'saldoBerjalan',
+            'tanpaJurnal',
+            'isSuperAdmin',
+            'lastOpname',
             'totalDanaKhususDiKas',
             'kasOperasionalBebas',
             'specialFundSummary',
@@ -231,6 +258,9 @@ class DanaTransitController extends Controller
     {
         if ($errorResponse = $this->validateTransitInput($request, 1, 'Transaksi gagal: Periode akuntansi tersebut sudah ditutup (Closed).')) {
             return $errorResponse;
+        }
+        if ($deny = $this->denyTanpaJurnal($request, $request->input('exclude_mode'), null)) {
+            return $deny;
         }
 
         [$jenis, $sumber, $excludeMode, $excludeCalculation] = $this->resolveKategoriMapping(
@@ -269,6 +299,9 @@ class DanaTransitController extends Controller
         }
 
         $transaksi = DanaTransit::findOrFail($id);
+        if ($deny = $this->denyTanpaJurnal($request, $request->input('exclude_mode'), $transaksi->exclude_mode)) {
+            return $deny;
+        }
 
         \DB::transaction(function () use ($transaksi, $request) {
             $excludeMode = $request->input('exclude_mode', 'none');
@@ -335,6 +368,22 @@ class DanaTransitController extends Controller
         return null;
     }
 
+    /**
+     * "Dashboard Saja (Tanpa Jurnal)" membuat Buku Kas berbeda dengan Kas di Neraca, jadi hanya Super Admin yang boleh
+     * MENETAPKANNYA. Baris yang sudah berstatus Tanpa Jurnal tetap boleh diedit pengguna lain tanpa mengubah statusnya.
+     */
+    private function denyTanpaJurnal(Request $request, ?string $newMode, ?string $currentMode): ?\Illuminate\Http\RedirectResponse
+    {
+        if ($newMode !== 'journal' || $currentMode === 'journal' || $request->user()?->isSuperAdmin()) {
+            return null;
+        }
+
+        return back()->withInput()->with(
+            'error',
+            'Status "Dashboard Saja (Tanpa Jurnal)" hanya dapat dipilih oleh Super Admin. Transaksi tanpa jurnal tidak tercatat di Buku Besar sehingga saldo Buku Kas akan berbeda dengan Kas Utama di Neraca.'
+        );
+    }
+
     private function resolveKategoriMapping(string $kategori, string $jenis, string $excludeMode): array
     {
         $sumber = 'manual';
@@ -393,6 +442,9 @@ class DanaTransitController extends Controller
         if (\App\Models\AccountingPeriod::isClosed($transaksi->waktu_transaksi)) {
             return back()->with('error', 'Gagal mengubah status: Periode akuntansi tersebut sudah ditutup (Closed).');
         }
+        if ($deny = $this->denyTanpaJurnal($request, $request->input('exclude_mode'), $transaksi->exclude_mode)) {
+            return $deny;
+        }
 
         \DB::transaction(function () use ($transaksi, $request) {
             if ($request->has('exclude_mode')) {
@@ -428,6 +480,9 @@ class DanaTransitController extends Controller
 
         $ids = $request->ids;
         $action = $request->bulk_action;
+        if ($deny = $this->denyTanpaJurnal($request, $action === 'journal' ? 'journal' : null, null)) {
+            return $deny;
+        }
 
         $closedPeriodsCount = 0;
         $validTransactions = [];
