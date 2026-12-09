@@ -181,13 +181,9 @@ class DanaTransitController extends Controller
         //   - Semua periode : saldo setelah seluruh transaksi (s/d hari ini atau transaksi terakhir bila lebih akhir).
         //   - Periode [A, B]: saldo awal periode (sebelum A) dan saldo akhir periode (s/d B).
         $isPeriodFiltered = (bool) ($startDate || $endDate);
-        $lastTrx = DanaTransit::max('waktu_transaksi');
-        $latestPoint = now()->endOfDay();
-        if ($lastTrx && \Carbon\Carbon::parse($lastTrx)->gt($latestPoint)) {
-            $latestPoint = \Carbon\Carbon::parse($lastTrx)->endOfDay();
-        }
-        $periodEnd = $endDate ? \Carbon\Carbon::parse($endDate) : $latestPoint;
-        $kasAkhir = DanaTransit::kasBalanceAt($periodEnd);
+        $kasTerkini = DanaTransit::kasBalanceLatest();
+        $latestPoint = $kasTerkini['tanggal'];
+        $kasAkhir = $endDate ? DanaTransit::kasBalanceAt(\Carbon\Carbon::parse($endDate)) : $kasTerkini;
         $kasAwalPeriode = $startDate ? DanaTransit::kasBalanceBefore(\Carbon\Carbon::parse($startDate)) : null;
         $saldoTransit = $kasAkhir['saldo'];
 
