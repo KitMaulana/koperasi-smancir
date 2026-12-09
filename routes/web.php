@@ -133,16 +133,9 @@ Route::middleware('auth')->group(function () {
         $totalAntrianPinjaman = \App\Models\AntrianPinjaman::where('status', 'menunggu')->count();
         $totalNominalAntrian = \App\Models\AntrianPinjaman::where('status', 'menunggu')->sum('nominal');
 
-        $transitMasuk = \App\Models\DanaTransit::where('jenis', 'masuk')
-            ->whereNotIn('exclude_mode', ['dashboard', 'all', 'alokasi_dana'])
-            ->whereNotIn('sumber', ['alokasi_awal', 'alokasi_shu'])
-            ->where('exclude_calculation', false)
-            ->sum('jumlah');
-        $transitKeluar = \App\Models\DanaTransit::where('jenis', 'keluar')
-            ->whereNotIn('exclude_mode', ['dashboard', 'all', 'alokasi_dana'])
-            ->where('exclude_calculation', false)
-            ->sum('jumlah');
-        $saldoTransit = $transitMasuk - $transitKeluar;
+        // Sama dengan Buku Kas & Neraca: Saldo Awal Kas terakhir + mutasi sejak tahun tersebut.
+        $kasTerkini = \App\Models\DanaTransit::kasBalanceLatest();
+        $saldoTransit = $kasTerkini['saldo'];
         $specialFundDashboard = \App\Models\DanaTransit::getSpecialFundSummary();
         $totalDanaKhususDashboard = $specialFundDashboard['totals']['saldo_akhir'] ?? 0;
         $kasBebasDashboard = $saldoTransit - $totalDanaKhususDashboard;
@@ -350,6 +343,7 @@ Route::middleware('auth')->group(function () {
             'adminExclusionSummary' => \App\Models\Anggota::getAdminOperatorSummary(),
             'totalDanaKhususDashboard' => $totalDanaKhususDashboard,
             'kasBebasDashboard' => $kasBebasDashboard,
+            'kasTerkini' => $kasTerkini,
         ]);
     })->name('dashboard');
 

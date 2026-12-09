@@ -141,6 +141,9 @@
                 <div>
                     <h6 class="text-uppercase fw-bold mb-1" style="opacity: 0.8; font-size: 13px;">Saldo Dana Transit (Sirkulasi)</h6>
                     <h2 class="mb-0 fw-bold text-nowrap">{{ $saldoTransit < 0 ? '-Rp ' . number_format(abs($saldoTransit), 0, ',', '.') : 'Rp ' . number_format($saldoTransit, 0, ',', '.') }}</h2>
+                    @if(($kasTerkini['sumber'] ?? null) === 'saldo_awal')
+                        <div style="font-size: 11px; opacity: 0.85;">Saldo awal {{ $kasTerkini['jangkar'] }} ({{ $kasTerkini['saldo_awal'] < 0 ? '-' : '' }}Rp {{ number_format(abs($kasTerkini['saldo_awal']), 0, ',', '.') }}) + mutasi</div>
+                    @endif
                     @if(isset($totalDanaKhususDashboard) && $totalDanaKhususDashboard > 0)
                         @php $kasBebasVal = $kasBebasDashboard ?? ($saldoTransit - $totalDanaKhususDashboard); @endphp
                         <div class="mt-2 pt-1 border-top border-white border-opacity-25" style="font-size: 11px; opacity: 0.95;">

@@ -525,6 +525,21 @@ class DanaTransit extends Model
     }
 
     /**
+     * Saldo kas terkini: s/d akhir hari ini, atau akhir hari transaksi terakhir bila tanggalnya lebih baru.
+     * Satu-satunya sumber "saldo kas sekarang" untuk Dashboard dan Buku Kas.
+     */
+    public static function kasBalanceLatest(): array
+    {
+        $point = now()->endOfDay();
+        $lastTrx = self::query()->max('waktu_transaksi');
+        if ($lastTrx && \Carbon\Carbon::parse($lastTrx)->gt($point)) {
+            $point = \Carbon\Carbon::parse($lastTrx)->endOfDay();
+        }
+
+        return self::kasBalanceAt($point);
+    }
+
+    /**
      * Saldo buku kas sesaat SEBELUM $date (awal hari), dengan jangkar <= tahun $date.
      * Untuk 1 Januari tahun T hasilnya tepat Saldo Awal Kas T. Dipakai sebagai "Saldo awal periode".
      */
