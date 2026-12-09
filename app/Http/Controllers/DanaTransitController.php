@@ -247,7 +247,7 @@ class DanaTransitController extends Controller
             'opposingAccounts',
             'kasAccountId',
             'specialFundAccounts'
-        ));
+        ) + ['barisTerkunci' => $this->barisTerkunci($transaksis->getCollection())]);
     }
 
     public function store(Request $request)
@@ -298,8 +298,12 @@ class DanaTransitController extends Controller
         if ($deny = $this->denyTanpaJurnal($request, $request->input('exclude_mode'), $transaksi->exclude_mode)) {
             return $deny;
         }
+        $terkunci = $this->hasExistingSourceRecord($transaksi);
+        if ($terkunci && ($deny = $this->denyUbahBarisSumber($request, $transaksi))) {
+            return $deny;
+        }
 
-        \DB::transaction(function () use ($transaksi, $request) {
+        \DB::transaction(function () use ($transaksi, $request, $terkunci) {
             $excludeMode = $request->input('exclude_mode', 'none');
             $excludeCalculation = ($excludeMode === 'all') ? true : false;
             $jenis = $request->jenis;
@@ -313,7 +317,7 @@ class DanaTransitController extends Controller
                 );
             }
 
-            $transaksi->update([
+            $data = [
                 'jenis' => $jenis,
                 'jumlah' => $request->jumlah,
                 'sumber' => $sumber,
@@ -322,7 +326,12 @@ class DanaTransitController extends Controller
                 'waktu_transaksi' => $request->waktu_transaksi,
                 'exclude_calculation' => $excludeCalculation,
                 'exclude_mode' => $excludeMode,
-            ]);
+            ];
+            if ($terkunci) {
+                // Jangan tulis ulang: input datetime-local membuang detik dari waktu aslinya.
+                unset($data['jenis'], $data['jumlah'], $data['waktu_transaksi']);
+            }
+            $transaksi->update($data);
 
             $this->syncJournal($transaksi);
         });
@@ -377,6 +386,31 @@ class DanaTransitController extends Controller
         return back()->withInput()->with(
             'error',
             'Status "Dashboard Saja (Tanpa Jurnal)" hanya dapat dipilih oleh Super Admin. Transaksi tanpa jurnal tidak tercatat di Buku Besar sehingga saldo Buku Kas akan berbeda dengan Kas Utama di Neraca.'
+        );
+    }
+
+    /**
+     * Baris yang berasal dari Angsuran / Pinjaman / Simpanan: jurnalnya dibuat dari data asal, bukan dari baris kas.
+     * Mengubah tanggal, nominal, atau jenisnya di Buku Kas membuat Buku Kas berbeda dengan jurnal & Neraca.
+     */
+    private function denyUbahBarisSumber(Request $request, DanaTransit $transaksi): ?\Illuminate\Http\RedirectResponse
+    {
+        $menit = fn ($waktu) => \Carbon\Carbon::parse($waktu)->format('Y-m-d H:i');
+
+        $berubah = array_keys(array_filter([
+            'tanggal' => $menit($request->waktu_transaksi) !== $menit($transaksi->waktu_transaksi),
+            'nominal' => abs((float) $request->jumlah - (float) $transaksi->jumlah) >= 0.01,
+            'jenis' => $request->jenis !== $transaksi->jenis,
+        ]));
+
+        if (!$berubah) {
+            return null;
+        }
+
+        return back()->withInput()->with(
+            'error',
+            'Perubahan ditolak: ' . implode(', ', $berubah) . ' transaksi ini berasal dari data ' . ucfirst($transaksi->sumber)
+            . '. Ubah lewat menu ' . self::MENU_SUMBER[$transaksi->sumber] . ' agar Buku Kas, jurnal, dan Neraca tetap sama.'
         );
     }
 
@@ -564,6 +598,43 @@ class DanaTransitController extends Controller
     /**
      * Cek apakah baris DanaTransit berasal dari Simpanan/Pinjaman/Angsuran yang datanya masih ada.
      */
+    /** Menu tempat mengoreksi data asal, per sumber baris. */
+    private const MENU_SUMBER = [
+        'angsuran' => 'Pinjaman (tombol edit pada riwayat angsuran)',
+        'pinjaman' => 'Pinjaman',
+        'simpanan' => 'Simpanan Guru',
+    ];
+
+    /**
+     * Versi sekali-query dari hasExistingSourceRecord() untuk daftar di halaman.
+     *
+     * @return array<int, string> id baris => menu asal
+     */
+    private function barisTerkunci(\Illuminate\Support\Collection $rows): array
+    {
+        $models = [
+            'angsuran' => \App\Models\Angsuran::class,
+            'pinjaman' => \App\Models\Pinjaman::class,
+            'simpanan' => \App\Models\Simpanan::class,
+        ];
+
+        $terkunci = [];
+        foreach ($models as $sumber => $model) {
+            $milikSumber = $rows->where('sumber', $sumber)->whereNotNull('referensi_id');
+            if ($milikSumber->isEmpty()) {
+                continue;
+            }
+            $ada = $model::withoutGlobalScopes()->whereIn('id', $milikSumber->pluck('referensi_id'))->pluck('id')->flip();
+            foreach ($milikSumber as $row) {
+                if ($ada->has($row->referensi_id)) {
+                    $terkunci[$row->id] = self::MENU_SUMBER[$sumber];
+                }
+            }
+        }
+
+        return $terkunci;
+    }
+
     private function hasExistingSourceRecord(DanaTransit $transaksi): bool
     {
         if (empty($transaksi->referensi_id)) {
