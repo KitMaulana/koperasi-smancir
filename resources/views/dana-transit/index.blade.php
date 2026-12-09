@@ -692,7 +692,12 @@
                                                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                             </div>
                                             <div class="modal-body text-start">
-                                                @if(!in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana']))
+                                                @php $menuAsal = $barisTerkunci[$transaksi->id] ?? null; @endphp
+                                                @if($menuAsal)
+                                                    <div class="alert alert-warning py-2 mb-3" style="font-size: 12px;">
+                                                        <i class="fa-solid fa-lock me-1"></i> Transaksi ini berasal dari data {{ $transaksi->sumber }}. <strong>Jenis, tanggal, dan nominal dikunci</strong> agar sama dengan jurnal. Ubah lewat menu <strong>{{ $menuAsal }}</strong>.
+                                                    </div>
+                                                @elseif(!in_array($transaksi->sumber, ['manual', 'alokasi_awal', 'alokasi_shu', 'penggunaan_dana']))
                                                     <div class="alert alert-warning py-2 mb-3" style="font-size: 12px;">
                                                         <i class="fa-solid fa-triangle-exclamation me-1"></i> Transaksi ini berasal dari sistem ({{ $transaksi->sumber }}). Mengedit di sini tidak akan mengubah data di modul asalnya.
                                                     </div>
@@ -710,7 +715,10 @@
                                                 
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Jenis Transaksi</label>
-                                                    <select name="jenis" id="editJenis{{ $transaksi->id }}" class="form-select" required>
+                                                    @if($menuAsal)
+                                                        <input type="hidden" name="jenis" value="{{ $transaksi->jenis }}">
+                                                    @endif
+                                                    <select name="jenis" id="editJenis{{ $transaksi->id }}" class="form-select" required @disabled($menuAsal)>
                                                         <option value="masuk" {{ $transaksi->jenis == 'masuk' ? 'selected' : '' }}>Masuk (Penambahan Dana / Alokasi)</option>
                                                         <option value="keluar" {{ $transaksi->jenis == 'keluar' ? 'selected' : '' }}>Keluar (Pengurangan Dana / Penggunaan)</option>
                                                     </select>
@@ -718,12 +726,12 @@
                                                 
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Waktu Transaksi</label>
-                                                    <input type="datetime-local" class="form-control" name="waktu_transaksi" value="{{ date('Y-m-d\TH:i', strtotime($transaksi->waktu_transaksi)) }}" required>
+                                                    <input type="datetime-local" class="form-control" name="waktu_transaksi" value="{{ date('Y-m-d\TH:i', strtotime($transaksi->waktu_transaksi)) }}" required @readonly($menuAsal)>
                                                 </div>
 
                                                 <div class="mb-3">
                                                     <label class="form-label fw-bold" style="font-size:14px;">Nominal (Rp)</label>
-                                                    <input type="text" class="form-control format-rupiah" data-target="realNominalTransitEdit{{ $transaksi->id }}" value="{{ number_format($transaksi->jumlah, 0, ',', '.') }}" required>
+                                                    <input type="text" class="form-control format-rupiah" data-target="realNominalTransitEdit{{ $transaksi->id }}" value="{{ number_format($transaksi->jumlah, 0, ',', '.') }}" required @readonly($menuAsal)>
                                                     <input type="hidden" name="jumlah" id="realNominalTransitEdit{{ $transaksi->id }}" value="{{ $transaksi->jumlah }}" required>
                                                 </div>
 
