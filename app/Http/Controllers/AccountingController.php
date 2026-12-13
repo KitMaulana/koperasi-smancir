@@ -9,6 +9,7 @@ use App\Models\AccountingJournal;
 use App\Models\AccountingJournalDetail;
 use App\Models\AccountingAccount;
 use App\Exports\ReportExport;
+use App\Support\PeriodeLaporan;
 use App\Exports\ComprehensiveFinancialExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -1839,7 +1840,10 @@ class AccountingController extends Controller
         ]);
 
         $journals = $query->orderBy('transaction_date', 'asc')->orderBy('id', 'asc')->get();
-        $data = compact('journals', 'totalDebit', 'totalCredit');
+        $data = compact('journals', 'totalDebit', 'totalCredit') + [
+            'startDate' => $request->input('start_date'),
+            'endDate' => $request->input('end_date'),
+        ];
         $format = $request->get('format', 'pdf');
 
         if ($format == 'excel') {
@@ -1876,7 +1880,10 @@ class AccountingController extends Controller
             }
         }
 
-        $data = compact('selectedAccount', 'details', 'openingBalance');
+        $data = compact('selectedAccount', 'details', 'openingBalance') + [
+            'title' => 'BUKU BESAR UTAMA',
+            'subtitle' => PeriodeLaporan::rentang($request->input('start_date'), $request->input('end_date')),
+        ];
         $format = $request->get('format', 'pdf');
         $filename = 'buku-besar-' . ($selectedAccount ? $selectedAccount->code : 'all');
 
@@ -1928,10 +1935,7 @@ class AccountingController extends Controller
         File::ensureDirectoryExists($tempDir);
         @set_time_limit(300);
 
-        $subtitleDate = '';
-        if ($startDate || $endDate) {
-            $subtitleDate = 'Periode: ' . ($startDate ? date('d/m/Y', strtotime($startDate)) : 'Awal') . ' s/d ' . ($endDate ? date('d/m/Y', strtotime($endDate)) : 'Sekarang');
-        }
+        $subtitleDate = PeriodeLaporan::rentang($startDate, $endDate);
 
         $next = (int) $request->input('offset', 0);
         $startedAt = microtime(true);
@@ -1971,7 +1975,7 @@ class AccountingController extends Controller
 
         $pdf = Pdf::loadView('pdf.buku-besar', [
             'title' => 'BUKU BESAR UTAMA',
-            'subtitle' => $acc->code . ' - ' . $acc->name . ($subtitleDate ? ' (' . $subtitleDate . ')' : ''),
+            'subtitle' => $acc->code . ' - ' . $acc->name . ' (' . $subtitleDate . ')',
             'selectedAccount' => $acc,
             'details' => $query->get(),
             'openingBalance' => 0,

@@ -1,4 +1,4 @@
-@extends('pdf.layout', ['title' => 'JURNAL UMUM', 'subtitle' => 'Laporan Transaksi Keuangan'])
+@extends('pdf.layout', ['title' => 'JURNAL UMUM', 'subtitle' => \App\Support\PeriodeLaporan::rentang($startDate ?? null, $endDate ?? null)])
 
 @section('content')
 <table>

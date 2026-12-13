@@ -1,4 +1,4 @@
-@extends('pdf.layout', ['title' => 'SISA HASIL USAHA (SHU)', 'subtitle' => 'Periode Tahun ' . $selectedYear])
+@extends('pdf.layout', ['title' => 'SISA HASIL USAHA (SHU)', 'subtitle' => \App\Support\PeriodeLaporan::berjalan($selectedYear, $selectedMonth ?? null)])
 
 @section('content')
 <table style="width: 100%;">
