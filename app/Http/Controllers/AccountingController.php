@@ -10,6 +10,8 @@ use App\Models\AccountingJournalDetail;
 use App\Models\AccountingAccount;
 use App\Exports\ReportExport;
 use App\Support\PeriodeLaporan;
+use App\Support\KeteranganSelisih;
+use App\Exports\RekapAnggotaExport;
 use App\Exports\ComprehensiveFinancialExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -2640,7 +2642,7 @@ class AccountingController extends Controller
 
         if ($request->get('format') === 'excel') {
             return Excel::download(
-                new ReportExport('pdf.rekapitulasi-anggota', $data, 'Rekapitulasi Anggota'),
+                new RekapAnggotaExport($data),
                 'rekapitulasi-anggota-vs-neraca-lajur-' . $periodStr . '.xlsx'
             );
         }
@@ -2977,6 +2979,11 @@ class AccountingController extends Controller
             $angsurans
         );
 
+        // Urutkan temuan mengikuti urutan akun di tabel ringkasan.
+        $urutanAkun = array_flip(array_keys($accountMeta));
+        usort($audit['items'], fn ($a, $b) => $urutanAkun[$a['account_code']] <=> $urutanAkun[$b['account_code']]);
+        $temuanPerAkun = collect($audit['items'])->groupBy('account_code');
+
         $reconciliationSummary = [];
         foreach ($accountMeta as $code => $meta) {
             $accObj = $trackedAccounts->get($code);
@@ -3000,6 +3007,7 @@ class AccountingController extends Controller
                 'diff_vs_aktif' => $diffVsAktif,
                 'explained_diff' => $explained,
                 'residual_diff' => round($diffVsAll - $explained, 2),
+                'keterangan' => KeteranganSelisih::ringkas($temuanPerAkun->get($code, collect())->all()),
             ];
         }
 

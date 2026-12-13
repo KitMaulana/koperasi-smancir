@@ -165,6 +165,24 @@
                                 @endif
                             </td>
                         </tr>
+                        @if(!$isSynced || $hasResidual)
+                            <tr>
+                                <td colspan="7" class="bg-light" style="font-size: 12px;">
+                                    <strong>Keterangan selisih {{ $row['code'] }}:</strong>
+                                    <ul class="mb-0 ps-3">
+                                        @foreach($row['keterangan'] as $ket)
+                                            <li>{{ $ket['label'] }} &mdash; {{ $ket['jumlah'] }} temuan, <strong>{{ \App\Support\KeteranganSelisih::rupiah($ket['impact']) }}</strong></li>
+                                        @endforeach
+                                        @if($hasResidual)
+                                            <li class="text-danger">Belum terjelaskan {{ \App\Support\KeteranganSelisih::rupiah($row['residual_diff']) }}, perlu ditinjau manual.</li>
+                                        @endif
+                                    </ul>
+                                    @if(!empty($row['keterangan']))
+                                        <a href="#temuan-{{ str_replace('.', '-', $row['code']) }}">Lihat rincian transaksinya &darr;</a>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endif
                     @endforeach
                 </tbody>
                 <tfoot class="table-light fw-bold">
@@ -240,8 +258,10 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php $akunSebelumnya = null; @endphp
                         @foreach($audit['items'] as $item)
-                            <tr>
+                            <tr @if($akunSebelumnya !== $item['account_code']) id="temuan-{{ str_replace('.', '-', $item['account_code']) }}" @endif>
+                                @php $akunSebelumnya = $item['account_code']; @endphp
                                 <td class="text-center">
                                     <span class="badge bg-{{ $item['severity'] }}">{{ $item['account_code'] }}</span>
                                 </td>
