@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\File;
 use App\Models\AccountingJournal;
 use App\Models\AccountingJournalDetail;
 use App\Models\AccountingAccount;
@@ -13,6 +15,12 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class AccountingController extends Controller
 {
+    /** Waktu kerja (detik) tiap request export ZIP Buku Besar. */
+    private const BUKU_BESAR_ZIP_BUDGET = 15;
+
+    /** DomPDF melambat tajam pada tabel panjang, jadi tabel PDF dipecah per sekian baris. */
+    private const PDF_ROWS_PER_TABLE = 100;
+
     public function jurnal(Request $request)
     {
         $baseQuery = AccountingJournal::query();
@@ -1876,30 +1884,116 @@ class AccountingController extends Controller
             return Excel::download(new ReportExport('pdf.buku-besar', $data, 'Buku Besar'), $filename . '.xlsx');
         }
 
+        $data['rowsPerTable'] = self::PDF_ROWS_PER_TABLE;
+
         return Pdf::loadView('pdf.buku-besar', $data)->setPaper('a4', 'portrait')->download($filename . '.pdf');
     }
 
     /**
      * Export Buku Besar Utama semua akun ke ZIP berisi PDF per akun.
+     *
+     * Dikerjakan bertahap supaya tidak kena batas waktu server (504): tiap request
+     * membuat PDF selama kurang lebih BUKU_BESAR_ZIP_BUDGET detik lalu membalas
+     * JSON berisi posisi berikutnya. Setelah semua akun selesai, request dengan
+     * ?download=1 membungkus PDF menjadi ZIP dan mengunduhnya.
      */
     public function bukuBesarExportAll(Request $request)
     {
-        $accounts = AccountingAccount::orderBy('code', 'asc')->get();
-
-        if ($accounts->isEmpty()) {
-            return redirect()->route('accounting.buku_besar')
-                ->with('error', 'Tidak ada akun akuntansi.');
-        }
-
-        $tempDir = storage_path('app/temp/buku-besar-utama-' . time());
-        if (!file_exists($tempDir)) {
-            mkdir($tempDir, 0755, true);
-        }
+        $request->validate([
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+            'job' => 'nullable|uuid|required_with:download',
+            'offset' => 'nullable|integer|min:0',
+        ]);
 
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
 
-        $periodeLabel = '';
+        $job = $request->input('job') ?: (string) Str::uuid();
+        $tempDir = storage_path('app/temp/buku-besar-utama-' . $job);
+
+        if ($request->boolean('download')) {
+            return $this->downloadBukuBesarZip($tempDir, $startDate, $endDate);
+        }
+
+        $accounts = AccountingAccount::orderBy('code', 'asc')->get();
+
+        if ($accounts->isEmpty()) {
+            return response()->json(['message' => 'Tidak ada akun akuntansi.'], 422);
+        }
+
+        if (!$request->filled('job')) {
+            $this->cleanupBukuBesarZipDirs();
+        }
+        File::ensureDirectoryExists($tempDir);
+        @set_time_limit(300);
+
+        $subtitleDate = '';
+        if ($startDate || $endDate) {
+            $subtitleDate = 'Periode: ' . ($startDate ? date('d/m/Y', strtotime($startDate)) : 'Awal') . ' s/d ' . ($endDate ? date('d/m/Y', strtotime($endDate)) : 'Sekarang');
+        }
+
+        $next = (int) $request->input('offset', 0);
+        $startedAt = microtime(true);
+
+        // Minimal satu akun per request, berhenti setelah anggaran waktu habis.
+        while ($next < $accounts->count()) {
+            $this->buildBukuBesarPdf($accounts[$next], $next, $tempDir, $startDate, $endDate, $subtitleDate);
+            $next++;
+
+            if (microtime(true) - $startedAt >= self::BUKU_BESAR_ZIP_BUDGET) {
+                break;
+            }
+        }
+
+        return response()->json([
+            'job' => $job,
+            'next' => $next,
+            'total' => $accounts->count(),
+        ]);
+    }
+
+    private function buildBukuBesarPdf(AccountingAccount $acc, int $index, string $tempDir, ?string $startDate, ?string $endDate, string $subtitleDate): void
+    {
+        $query = AccountingJournalDetail::with('journal')
+            ->where('accounting_account_id', $acc->id)
+            ->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
+            ->select('accounting_journal_details.*', 'accounting_journals.transaction_date')
+            ->orderBy('accounting_journals.transaction_date', 'asc')
+            ->orderBy('accounting_journal_details.id', 'asc');
+
+        if ($startDate) {
+            $query->whereDate('accounting_journals.transaction_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('accounting_journals.transaction_date', '<=', $endDate);
+        }
+
+        $pdf = Pdf::loadView('pdf.buku-besar', [
+            'title' => 'BUKU BESAR UTAMA',
+            'subtitle' => $acc->code . ' - ' . $acc->name . ($subtitleDate ? ' (' . $subtitleDate . ')' : ''),
+            'selectedAccount' => $acc,
+            'details' => $query->get(),
+            'openingBalance' => 0,
+            'rowsPerTable' => self::PDF_ROWS_PER_TABLE,
+        ])->setPaper('a4', 'portrait');
+
+        $safeCode = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $acc->code);
+        $safeName = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $acc->name);
+        $pdfFilename = str_pad($index + 1, 3, '0', STR_PAD_LEFT) . '_' . $safeCode . '_' . $safeName . '.pdf';
+
+        file_put_contents($tempDir . DIRECTORY_SEPARATOR . $pdfFilename, $pdf->output());
+    }
+
+    private function downloadBukuBesarZip(string $tempDir, ?string $startDate, ?string $endDate)
+    {
+        $pdfFiles = File::glob($tempDir . DIRECTORY_SEPARATOR . '*.pdf');
+
+        if (empty($pdfFiles)) {
+            return redirect()->route('accounting.buku_besar')
+                ->with('error', 'File export sudah tidak tersedia. Silakan export ulang.');
+        }
+
         if ($startDate && $endDate) {
             $periodeLabel = date('d-m-Y', strtotime($startDate)) . '_sd_' . date('d-m-Y', strtotime($endDate));
         } elseif ($startDate) {
@@ -1910,56 +2004,12 @@ class AccountingController extends Controller
             $periodeLabel = 'semua-periode';
         }
 
-        $subtitleDate = '';
-        if ($startDate || $endDate) {
-            $subtitleDate = 'Periode: ' . ($startDate ? date('d/m/Y', strtotime($startDate)) : 'Awal') . ' s/d ' . ($endDate ? date('d/m/Y', strtotime($endDate)) : 'Sekarang');
-        }
-
-        $pdfFiles = [];
-
-        foreach ($accounts as $index => $acc) {
-            $query = AccountingJournalDetail::with('journal')
-                ->where('accounting_account_id', $acc->id)
-                ->join('accounting_journals', 'accounting_journal_details.accounting_journal_id', '=', 'accounting_journals.id')
-                ->select('accounting_journal_details.*', 'accounting_journals.transaction_date')
-                ->orderBy('accounting_journals.transaction_date', 'asc')
-                ->orderBy('accounting_journal_details.id', 'asc');
-
-            if ($startDate) {
-                $query->whereDate('accounting_journals.transaction_date', '>=', $startDate);
-            }
-            if ($endDate) {
-                $query->whereDate('accounting_journals.transaction_date', '<=', $endDate);
-            }
-
-            $details = $query->get();
-            $openingBalance = 0;
-
-            $data = [
-                'title' => 'BUKU BESAR UTAMA',
-                'subtitle' => $acc->code . ' - ' . $acc->name . ($subtitleDate ? ' (' . $subtitleDate . ')' : ''),
-                'selectedAccount' => $acc,
-                'details' => $details,
-                'openingBalance' => $openingBalance,
-            ];
-
-            $pdf = Pdf::loadView('pdf.buku-besar', $data)->setPaper('a4', 'portrait');
-
-            $safeCode = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $acc->code);
-            $safeName = preg_replace('/[^a-zA-Z0-9\-\_]/', '_', $acc->name);
-            $pdfFilename = str_pad($index + 1, 3, '0', STR_PAD_LEFT) . '_' . $safeCode . '_' . $safeName . '.pdf';
-            $pdfPath = $tempDir . DIRECTORY_SEPARATOR . $pdfFilename;
-            file_put_contents($pdfPath, $pdf->output());
-            $pdfFiles[] = $pdfPath;
-        }
-
         $zipFilename = 'Buku_Besar_Utama_Semua_Akun_' . $periodeLabel . '.zip';
         $zipPath = $tempDir . DIRECTORY_SEPARATOR . $zipFilename;
 
         $zip = new \ZipArchive();
         if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            array_map('unlink', $pdfFiles);
-            rmdir($tempDir);
+            File::deleteDirectory($tempDir);
             return redirect()->route('accounting.buku_besar')
                 ->with('error', 'Gagal membuat file ZIP.');
         }
@@ -1968,18 +2018,19 @@ class AccountingController extends Controller
             $zip->addFile($file, basename($file));
         }
         $zip->close();
+        File::delete($pdfFiles);
 
-        foreach ($pdfFiles as $file) {
-            if (file_exists($file)) {
-                unlink($file);
+        return response()->download($zipPath, $zipFilename)->deleteFileAfterSend(true);
+    }
+
+    /** Hapus folder sisa export yang sudah lebih dari satu jam. */
+    private function cleanupBukuBesarZipDirs(): void
+    {
+        foreach (File::glob(storage_path('app/temp/buku-besar-utama-*')) as $dir) {
+            if (File::isDirectory($dir) && File::lastModified($dir) < time() - 3600) {
+                File::deleteDirectory($dir);
             }
         }
-
-        $response = response()->download($zipPath, $zipFilename)->deleteFileAfterSend(true);
-        if ($request->filled('download_token')) {
-            $response->headers->setCookie(cookie('download_completed', $request->download_token, 1, '/', null, false, false));
-        }
-        return $response;
     }
 
     public function neracaExport(Request $request)
