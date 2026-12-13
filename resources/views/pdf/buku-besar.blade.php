@@ -17,7 +17,16 @@
     </tr>
 </table>
 
-<table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+@php
+    $runningBalance = $openingBalance;
+    $totalDebit = 0;
+    $totalCredit = 0;
+    // PDF mengirim rowsPerTable supaya tabel panjang dipecah; Excel tetap satu tabel.
+    $tables = isset($rowsPerTable) && count($details) > 0 ? $details->chunk($rowsPerTable) : [$details];
+@endphp
+
+@foreach($tables as $rows)
+<table style="width: 100%; border-collapse: collapse; font-size: 10px; {{ $loop->last ? '' : 'margin-bottom: 0; page-break-after: auto;' }}">
     <thead>
         <tr>
             <th width="12%" style="background: #f2f2f2; border: 1px solid #ccc; padding: 5px; text-align: center;">TANGGAL</th>
@@ -29,7 +38,7 @@
         </tr>
     </thead>
     <tbody>
-        @if($openingBalance > 0)
+        @if($loop->first && $openingBalance > 0)
         <tr style="background: #f9f9f9; font-weight: bold;">
             <td style="border: 1px solid #ccc; padding: 4px; text-align: center;">-</td>
             <td style="border: 1px solid #ccc; padding: 4px;">SALDO AWAL</td>
@@ -40,13 +49,7 @@
         </tr>
         @endif
 
-        @php
-            $runningBalance = $openingBalance;
-            $totalDebit = 0;
-            $totalCredit = 0;
-        @endphp
-
-        @forelse($details as $detail)
+        @forelse($rows as $detail)
             @php
                 $totalDebit += $detail->debit;
                 $totalCredit += $detail->credit;
@@ -72,7 +75,7 @@
             @endif
         @endforelse
 
-        @if(count($details) > 0)
+        @if($loop->last && count($details) > 0)
         <tr style="background: #e8e8e8; font-weight: bold;">
             <td colspan="3" style="border: 1px solid #ccc; padding: 5px; text-align: right;">Total Mutasi</td>
             <td style="border: 1px solid #ccc; padding: 5px; text-align: right; color: #198754;">{{ number_format($totalDebit, 0, ',', '.') }}</td>
@@ -82,6 +85,7 @@
         @endif
     </tbody>
 </table>
+@endforeach
 @else
     <p style="text-align: center; color: #888;">Silakan pilih akun untuk melihat buku besar.</p>
 @endif

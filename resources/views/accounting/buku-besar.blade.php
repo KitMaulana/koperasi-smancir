@@ -23,7 +23,6 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="formExportSemuaBukuBesar" action="{{ route('accounting.buku_besar.export_all') }}" method="GET">
-                <input type="hidden" name="download_token" id="downloadTokenInputBukuBesar">
                 <div class="modal-body">
                     <div class="alert alert-info py-2 mb-3" style="font-size: 12px;">
                         <i class="fa-solid fa-circle-info me-1"></i>
@@ -52,6 +51,8 @@
                             <i class="fa-solid fa-clock me-1"></i> Proses mungkin memakan waktu beberapa saat tergantung jumlah akun dan transaksi.
                         </div>
                     </div>
+
+                    <div class="alert alert-danger py-2 mt-3 mb-0 d-none" id="errorExportBukuBesar" style="font-size: 12px;"></div>
                 </div>
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
@@ -195,43 +196,69 @@
         const formExport = document.getElementById('formExportSemuaBukuBesar');
         const btnExport = document.getElementById('btnExportSubmitBukuBesar');
         const modalEl = document.getElementById('modalExportSemuaBukuBesar');
-        const tokenInput = document.getElementById('downloadTokenInputBukuBesar');
+        const errorBox = document.getElementById('errorExportBukuBesar');
 
-        if (formExport && btnExport) {
-            formExport.addEventListener('submit', function() {
-                const token = 'token_bb_' + Date.now();
-                if (tokenInput) tokenInput.value = token;
+        if (!formExport || !btnExport) return;
 
-                btnExport.disabled = true;
-                btnExport.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Memproses... Mohon tunggu';
+        const labelAwal = btnExport.innerHTML;
+        let controller = null;
 
-                const checkInterval = setInterval(function() {
-                    if (document.cookie.indexOf('download_completed=' + token) !== -1) {
-                        clearInterval(checkInterval);
-                        document.cookie = 'download_completed=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+        const tampilProses = function(teks) {
+            btnExport.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> ' + teks;
+        };
 
-                        btnExport.disabled = false;
-                        btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
+        // Menutup modal membatalkan proses yang sedang berjalan.
+        modalEl.addEventListener('hidden.bs.modal', function() {
+            if (controller) controller.abort();
+        });
 
-                        if (modalEl && typeof bootstrap !== 'undefined') {
-                            const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
-                            if (modalInstance) modalInstance.hide();
-                        }
-                    }
-                }, 500);
+        formExport.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            if (controller) return;
 
-                setTimeout(function() {
-                    clearInterval(checkInterval);
-                    btnExport.disabled = false;
-                    btnExport.innerHTML = '<i class="fa-solid fa-download me-1"></i> Download ZIP';
-                    if (modalEl && typeof bootstrap !== 'undefined') {
-                        const modalInstance = bootstrap.Modal.getInstance(modalEl);
-                        if (modalInstance) modalInstance.hide();
-                    }
-                }, 60000);
-            });
-        }
+            controller = new AbortController();
+            btnExport.disabled = true;
+            errorBox.classList.add('d-none');
+            tampilProses('Memproses... Mohon tunggu');
+
+            const params = new URLSearchParams(new FormData(formExport));
+
+            try {
+                let offset = 0;
+                let total = 1;
+
+                // PDF dibuat bertahap agar tidak ada request yang melewati batas waktu server.
+                while (offset < total) {
+                    params.set('offset', offset);
+                    const res = await fetch(formExport.action + '?' + params.toString(), {
+                        headers: { 'Accept': 'application/json' },
+                        signal: controller.signal
+                    });
+                    if (!res.ok) throw new Error('Server membalas kode ' + res.status);
+
+                    const data = await res.json();
+                    params.set('job', data.job);
+                    offset = data.next;
+                    total = data.total;
+                    tampilProses('Memproses akun ' + offset + ' dari ' + total);
+                }
+
+                params.delete('offset');
+                params.set('download', 1);
+                window.location.href = formExport.action + '?' + params.toString();
+
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    errorBox.textContent = 'Export gagal: ' + err.message + '. Muat ulang halaman lalu coba lagi.';
+                    errorBox.classList.remove('d-none');
+                }
+            } finally {
+                controller = null;
+                btnExport.disabled = false;
+                btnExport.innerHTML = labelAwal;
+            }
+        });
     });
 </script>
 @endpush
-
