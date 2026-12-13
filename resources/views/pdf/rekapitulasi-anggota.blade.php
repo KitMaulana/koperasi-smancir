@@ -23,6 +23,8 @@
             <th class="text-end">Total Semua Guru ({{ $allGuruTotals['count'] }})</th>
             <th class="text-end">Saldo Neraca Lajur</th>
             <th class="text-end">Selisih (NL - Semua)</th>
+            <th class="text-end">Terjelaskan</th>
+            <th class="text-end">Sisa</th>
         </tr>
     </thead>
     <tbody>
@@ -34,7 +36,20 @@
             <td class="text-end fw-bold">{{ $fmtRp($row['member_total']) }}</td>
             <td class="text-end fw-bold">{{ $fmtRp($row['neraca_lajur']) }}</td>
             <td class="text-end fw-bold">{{ ($row['diff_vs_all'] > 0 ? '+' : '') . $fmtRp($row['diff_vs_all']) }}</td>
+            <td class="text-end">{{ \App\Support\KeteranganSelisih::rupiah($row['explained_diff']) }}</td>
+            <td class="text-end">{{ \App\Support\KeteranganSelisih::rupiah($row['residual_diff']) }}</td>
         </tr>
+        {{-- Satu baris per penyebab agar tetap terbaca di Excel. --}}
+        @foreach($row['keterangan'] as $ket)
+        <tr>
+            <td colspan="8" style="font-style: italic; padding-left: 14px;">Keterangan {{ $row['code'] }}: {{ $ket['label'] }} - {{ $ket['jumlah'] }} temuan, {{ \App\Support\KeteranganSelisih::rupiah($ket['impact']) }}</td>
+        </tr>
+        @endforeach
+        @if(abs($row['residual_diff']) >= 0.01)
+        <tr>
+            <td colspan="8" style="font-weight: bold; color: #c62828; padding-left: 14px;">Keterangan {{ $row['code'] }}: belum terjelaskan {{ \App\Support\KeteranganSelisih::rupiah($row['residual_diff']) }}, perlu ditinjau manual.</td>
+        </tr>
+        @endif
         @endforeach
     </tbody>
     <tfoot>
@@ -45,6 +60,8 @@
             <td class="text-end">{{ $fmtRp($totalSimpananSummary['member_total']) }}</td>
             <td class="text-end">{{ $fmtRp($totalSimpananSummary['neraca_lajur']) }}</td>
             <td class="text-end">{{ ($totalSimpananSummary['diff_vs_all'] > 0 ? '+' : '') . $fmtRp($totalSimpananSummary['diff_vs_all']) }}</td>
+            <td class="text-end">-</td>
+            <td class="text-end">-</td>
         </tr>
     </tfoot>
 </table>
@@ -93,4 +110,9 @@
         </tr>
     </tfoot>
 </table>
+
+@if(empty($tanpaRincian))
+<h4 style="font-size: 11px; margin: 10px 0 6px 0;">3. Rincian Keterangan Selisih (untuk Pemeriksaan Admin &amp; Auditor)</h4>
+@include('pdf.partials.rincian-selisih')
+@endif
 @endsection
