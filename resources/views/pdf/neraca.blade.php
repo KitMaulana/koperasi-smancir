@@ -43,7 +43,7 @@
         <td style="width: 50%; vertical-align: top; padding: 0; border: none;">
             <table style="margin: 0;">
                 <thead>
-                    <tr><th colspan="2">KEWAJIBAN & EKUITAS (PASIVA)</th></tr>
+                    <tr><th colspan="2">KEWAJIBAN &amp; EKUITAS (PASIVA)</th></tr>
                 </thead>
                 <tbody>
                     <tr><td colspan="2" class="bg-light fw-bold" style="font-size: 10px;">KEWAJIBAN</td></tr>
@@ -67,7 +67,7 @@
                 </tbody>
                 <tfoot>
                     <tr class="bg-light" style="border-top: 2px solid #000;">
-                        <td class="fw-bold">TOTAL KEWAJIBAN & EKUITAS</td>
+                        <td class="fw-bold">TOTAL KEWAJIBAN &amp; EKUITAS</td>
                         <td class="text-end fw-bold">{{ number_format($totalKewajiban + $totalEkuitas, 0, ',', '.') }}</td>
                     </tr>
                 </tfoot>

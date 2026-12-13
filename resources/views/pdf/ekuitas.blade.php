@@ -1,4 +1,4 @@
-@extends('pdf.layout', ['title' => 'LAPORAN PERUBAHAN EKUITAS', 'subtitle' => 'Periode Tahun ' . $selectedYear])
+@extends('pdf.layout', ['title' => 'LAPORAN PERUBAHAN EKUITAS', 'subtitle' => \App\Support\PeriodeLaporan::berjalan($selectedYear, $selectedMonth ?? null)])
 
 @section('content')
 <table style="width: 100%;">
@@ -10,7 +10,7 @@
     </thead>
     <tbody>
         <tr class="bg-light fw-bold">
-            <td>MODAL AWAL (Ketua & Anggota)</td>
+            <td>MODAL AWAL (Ketua &amp; Anggota)</td>
             <td class="text-end">{{ number_format($modalAwal, 0, ',', '.') }}</td>
         </tr>
         
@@ -37,7 +37,7 @@
     </tbody>
     <tfoot>
         <tr style="background-color: #eee; font-size: 14px;">
-            <td class="fw-bold">MODAL AKHIR PER 31 DESEMBER {{ $selectedYear }}</td>
+            <td class="fw-bold">MODAL AKHIR PER {{ strtoupper(\App\Support\PeriodeLaporan::akhir($selectedYear, $selectedMonth ?? null)) }}</td>
             <td class="text-end fw-bold text-primary">
                 {{ number_format($modalAkhir, 0, ',', '.') }}
             </td>

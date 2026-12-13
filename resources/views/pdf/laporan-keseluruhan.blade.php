@@ -292,7 +292,7 @@
                     </td>
                     <td></td>
                     <td>
-                        Ciruas, {{ date('d M Y') }}<br>Bendahara
+                        Ciruas, {{ \App\Support\PeriodeLaporan::tanggal(now()) }}<br>Bendahara
                         <div style="height: 40px;"></div>
                         ( ____________________ )
                     </td>

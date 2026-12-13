@@ -1,4 +1,4 @@
-@extends('pdf.layout', ['title' => 'NERACA KOMPARATIF', 'subtitle' => 'Per 31 Desember ' . $selectedYear . ' dan ' . $yearCompare])
+@extends('pdf.layout', ['title' => 'NERACA KOMPARATIF', 'subtitle' => 'Per ' . \App\Support\PeriodeLaporan::akhir($selectedYear, $selectedMonth ?? null) . ' dan ' . \App\Support\PeriodeLaporan::akhir($yearCompare, $selectedMonth ?? null)])
 
 @section('content')
 <style>
@@ -177,7 +177,7 @@
 
         {{-- TOTAL KEWAJIBAN + EKUITAS --}}
         <tr class="grand-total">
-            <td>TOTAL KEWAJIBAN & EKUITAS</td>
+            <td>TOTAL KEWAJIBAN &amp; EKUITAS</td>
             <td class="text-end">{{ number_format($totalPasivaBerjalan, 0, ',', '.') }}</td>
             <td class="text-end">{{ number_format($totalPasivaPembanding, 0, ',', '.') }}</td>
             <td class="text-end" style="color: {{ $totalPasivaSelisih >= 0 ? '#4caf50' : '#ef5350' }};">

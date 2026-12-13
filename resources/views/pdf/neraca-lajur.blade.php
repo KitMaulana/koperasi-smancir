@@ -1,10 +1,17 @@
-@extends('pdf.layout', ['title' => 'NERACA LAJUR (WORKSHEET)', 'subtitle' => 'Tahun Buku: ' . $selectedYear])
+@extends('pdf.layout', ['title' => 'NERACA LAJUR (WORKSHEET)', 'subtitle' => 'Per ' . \App\Support\PeriodeLaporan::akhir($selectedYear, $selectedMonth ?? null) . (empty($selectedMonth) ? ' (Tahun Buku ' . $selectedYear . ')' : ' (kumulatif s/d bulan ' . \App\Support\PeriodeLaporan::bulan($selectedMonth) . ')')])
 
 @section('content')
 <style>
     table { font-size: 9px; table-layout: fixed; }
     th { padding: 4px; }
-    td { padding: 3px; }
+    td { padding: 2px 3px; }
+    /* Dirapatkan agar tabel dan tanda tangan muat dalam satu halaman. */
+    body { line-height: 1.25; }
+    .header { margin-bottom: 8px; padding-bottom: 6px; }
+    .report-title { margin-bottom: 8px; }
+    .footer { margin-top: 0; }
+    .signature-table { margin-bottom: 0; }
+    .signature-table td { padding-top: 4px; }
 </style>
 <table>
     <thead>
